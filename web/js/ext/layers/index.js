@@ -58,9 +58,13 @@ export function install(app) {
         <div class="ll-note"><i class="sq part"></i>${t("Color pleno: concello entero; color suave: solo parte del concello.")}</div></div>`;
     },
   };
+  // On a phone the legend starts folded to one line, so it does not cover half of the map; a tap opens it.
+  let legendOpen = null;
   const renderLegends = () => {
     const html = Object.keys(legendHtml).filter((k) => on[k]).map((k) => legendHtml[k]()).join("");
-    legends.innerHTML = html;
+    if (legendOpen === null) legendOpen = !app.isMobile();
+    legends.innerHTML = html ? `<details class="ll-fold"${legendOpen ? " open" : ""}><summary>${t("Leyenda de las capas")}</summary>${html}</details>` : "";
+    legends.querySelector("details")?.addEventListener("toggle", (e) => { legendOpen = e.target.open; });
     legends.hidden = !html;
   };
 

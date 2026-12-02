@@ -381,6 +381,9 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .layer-legends .ll-note { margin-top: 4px; color: var(--ink-dim); font-size: 10.5px; line-height: 1.35; }
 .layer-legends .ll-note i.sq { display: inline-block; vertical-align: -2px; margin-right: 5px; background: linear-gradient(90deg, #888 50%, rgba(136,136,136,.35) 50%); }
 @media (max-width: 700px) { .layer-legends { width: auto; margin: 0 8px; } }
+.layer-legends .ll-fold > summary { cursor: pointer; color: var(--ink-dim); font-size: 11px; letter-spacing: .04em; list-style-position: inside; }
+.layer-legends .ll-fold[open] > summary { margin-bottom: 5px; }
+@media (min-width: 701px) { .layer-legends .ll-fold > summary { display: none; } }
 .map-layers-pop { align-self: flex-end; width: 240px; max-width: calc(100vw - 16px); max-height: 60vh; overflow-y: auto; padding: 4px 0 6px; }
 .ml-head { padding: 4px 12px 6px; font: normal 11px var(--serif); letter-spacing: .18em; text-transform: uppercase; color: var(--gold);
   border-bottom: 1px solid var(--line); margin-bottom: 3px; }

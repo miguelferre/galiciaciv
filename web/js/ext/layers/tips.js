@@ -9,6 +9,20 @@ const sign = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±");
 
 const dec = (x, d = 1) => x.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
 
+// Long dates with our own month and weekday names: some browsers have no galego data for toLocaleDateString and fall
+// back to castellano. «2 de decembro de 2026»; with the weekday, «mércores, 2 de decembro de 2026».
+const NAMES = {
+  es: { m: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+        w: ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] },
+  gl: { m: ["xaneiro", "febreiro", "marzo", "abril", "maio", "xuño", "xullo", "agosto", "setembro", "outubro", "novembro", "decembro"],
+        w: ["domingo", "luns", "martes", "mércores", "xoves", "venres", "sábado"] },
+};
+const longDate = (d, weekday) => {
+  const n = locale().startsWith("gl") ? NAMES.gl : NAMES.es;
+  const s = `${d.getDate()} de ${n.m.at(d.getMonth())} de ${d.getFullYear()}`;
+  return weekday ? `${n.w.at(d.getDay())}, ${s}` : s;
+};
+
 /** Plain-Spanish stage of a PIE project (fp.json pie[].status). */
 export const FP_STATUS = {
   aprobado: t("Aprobado definitivamente"),
@@ -127,7 +141,7 @@ export const tips = {
   },
   quake(e) {
     const when = new Date(String(e.t).slice(0, 10) + "T12:00:00");
-    const date = Number.isNaN(when.getTime()) ? String(e.t).slice(0, 10) : when.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
+    const date = Number.isNaN(when.getTime()) ? String(e.t).slice(0, 10) : longDate(when, false);
     const hour = String(e.t).slice(11, 16);
     return [
       `<b>${t("Magnitud {m}", { m: dec(e.mag) })}</b>`,
@@ -151,7 +165,7 @@ export const tips = {
     const v = String(m.data.infrastructure?.vintage?.stations || "");
     const iso = /(\d{4}-\d{2}-\d{2})/.exec(v.slice(v.indexOf("servicio") >= 0 ? v.indexOf("servicio") : 0));
     const d = iso ? new Date(iso[1] + "T12:00:00") : null;
-    const day = d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+    const day = d && !Number.isNaN(d.getTime()) ? longDate(d, true) : "";
     const lines = [`<b>${esc(st.name)}</b>`, t("<b>{n}</b> trenes al día", { n: int(st.trips) }) + (day ? ` ${muted(esc(day))}` : "")];
     for (const [g, n] of Object.entries(st.groups || {})) lines.push(`${esc(STATION_GROUPS[g] || g)}: ${int(n)}`);
     lines.push(muted(t("Horarios de Renfe (GTFS, CC BY 4.0)")));

@@ -9,7 +9,11 @@ Adapted from usaciv's build/wonders.py (Karpathy, MIT). Every wonder is chosen b
   integral» of protection. The register grades no BIC above another: the size measures how much ground is protected,
   not how strictly. Monuments within UNESCO_KM of a World Heritage point are left to that wonder. As many as fit
   under MAX_WONDERS;
-* parque_nacional: the Illas Atlánticas national park, drawn on its largest part, with the hexes it covers.
+* parque_nacional: the Illas Atlánticas national park, drawn on its largest part, with the hexes it covers;
+* fiesta_internacional: the festivals declared «Fiesta de Interés Turístico Internacional», each with the BOE resolution
+  that declares it (D-007). At the Wikidata point when there is one, else on the main town of the concello (the cell with
+  most built-up land among its own, as the city banners do) and not on a cell already holding a wonder. They are not
+  counted against MAX_WONDERS.
 
 No monument is picked by hand.
 """
@@ -23,10 +27,12 @@ from pathlib import Path
 
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
+from .cities import place_city
 from .galicia import comarca_tables, concello_info
 from .placing import SITE_KM, Placer, inside
 
-REQUIRES = ["_world", "wikidata_unesco", "visaf_bic", "ign_ppnn", "ige_comarcas", "ign_limites", "cities.json"]
+REQUIRES = ["_world", "wikidata_unesco", "visaf_bic", "ign_ppnn", "ige_comarcas", "ign_limites", "cities.json",
+            "fiestas_turisticas"]
 PRODUCES = ["wonders.json"]
 
 MAX_WONDERS = 25
@@ -34,9 +40,10 @@ UNESCO_KM = 0.6  # a BIC monument this close to a World Heritage point is that w
 WORLD_HERITAGE_OWN = ("347", "987", "1312")  # properties with their own number
 SERIAL_PREFIX = "669bis-"  # the Galician parts of the Caminos serial property
 PARK_NAME = "Parque Nacional das Illas Atlánticas de Galicia"
+FIESTA_MOTIF = "quarter"  # sites.js: «Old quarter», a cluster of houses; the closest drawing to a town festival
 
 
-def rules(n_bic: int, n_monuments: int, n_camino: int) -> list[dict]:
+def rules(n_bic: int, n_monuments: int, n_camino: int, n_fiestas: int = 0) -> list[dict]:
     return [
         {"id": "unesco", "kind": "landmark", "kinds": ["landmark"], "name": "Patrimonio Mundial", "year": 2026,
          "text": "Patrimonio Mundial de la UNESCO en Galicia según Wikidata (identificador P757): los bienes con número "
@@ -47,6 +54,13 @@ def rules(n_bic: int, n_monuments: int, n_camino: int) -> list[dict]:
                  "el registro de la Xunta. El registro no gradúa los BIC: la superficie dice cuánto terreno se protege, "
                  "no con cuánta fuerza. Quedan fuera los que ya son Patrimonio Mundial. La superficie se asigna a cada "
                  "monumento por posición y nombre: revisar antes de publicar."},
+        {"id": "fiesta_internacional", "kind": "landmark", "kinds": ["landmark"],
+         "name": "Fiesta de Interés Turístico Internacional", "year": 2026,
+         "text": f"Las {n_fiestas} fiestas gallegas con el título de Fiesta de Interés Turístico Internacional, cada una "
+                 "con la resolución del BOE que la declara (`metrics.boe`; `metrics.year` es el año de la resolución). "
+                 "El título lo concede la Secretaría de Estado de Turismo. Posición: la de Wikidata cuando existe; si no, "
+                 "el núcleo principal del concello (la casilla con más suelo construido), nunca una casilla que ya tenga "
+                 "otra maravilla. Orden alfabético."},
         {"id": "parque_nacional", "kind": "natural", "kinds": ["natural"], "name": "Parque nacional", "year": 2002,
          "text": "El parque nacional de Galicia (límite del IGN y el OAPN), dibujado en su mayor parte. Incluye aguas."},
     ]
@@ -91,8 +105,8 @@ class Maker:
         comarcas, self.comarca_of = comarca_tables()
         self.comarcas = comarcas
 
-    def wonder(self, id, name, kind, rule, lon, lat, concello, metrics) -> dict | None:
-        at = self.place.place(lon, lat)
+    def wonder(self, id, name, kind, rule, lon, lat, concello, metrics, cell=None, motif=None) -> dict | None:
+        at = self.at_cell(cell, concello) if cell is not None else self.place.place(lon, lat)
         if at is None:
             print(f"    ! wonder without a Galician hex: {name}")
             return None
@@ -102,9 +116,43 @@ class Maker:
                       state=comarca["abbr"])
         county = at["county"]
         comarca = self.comarcas[self.comarca_of[county]]["name"] if county in self.comarca_of else None
-        return {"id": id, "name": name, "short": name, "kind": kind, "rule": rule, "rank": 0, "motif": motif_of(name),
+        return {"id": id, "name": name, "short": name, "kind": kind, "rule": rule, "rank": 0, "motif": motif or motif_of(name),
                 "metrics": {**metrics, "concello": self.info[county]["name"] if county in self.info else None},
                 "cells": None, "curated": False, "state_name": comarca, **at}
+
+    def at_cell(self, cell: int, concello: str) -> dict:
+        """The placing of a site whose land cell is already chosen: the cell centre is its x/y."""
+        x, y = self.place.grid.center(*self.place.grid.col_row(cell))
+        return {"x": round(x, 1), "y": round(y, 1), "cell": cell, **self.place.tags(cell, concello)}
+
+    def main_town_cell(self, concello: str, taken: set[int]) -> int:
+        """The cell of the concello's main town: most built-up land among its own cells, then nearest its centroid."""
+        world, place = self.place.world, self.place
+        k = place.geoids.index(concello)
+        com = self.comarca_of[concello]
+        states = {code: i for i, code in enumerate(world["states"])}
+        x, y = place.proj(self.info[concello]["lon"], self.info[concello]["lat"])
+        return place_city(place.grid, place.owner, place.county, taken, x, y, k, states.get(com, -1),
+                          world["pct"]["developed"])
+
+    def fiestas(self, items: list[dict], taken: set[int]) -> list[dict]:
+        out = []
+        for it in sorted(items, key=lambda i: i["name"]):
+            cell = None
+            if it["lon"] is None or it["lat"] is None:
+                cell = self.main_town_cell(it["concello_ine"], taken)
+                if cell < 0:
+                    print(f"    ! fiesta without a Galician hex: {it['name']}")
+                    continue
+            w = self.wonder(f"fiesta-{it['id']}", it["name"], "landmark", "fiesta_internacional", it["lon"], it["lat"],
+                            it["concello_ine"],
+                            {"year": int(it["date"][:4]), "resolution_date": it["date"], "published": it["published"],
+                             "boe": it["boe"], "url": it["url"], "at_town": cell is not None},
+                            cell=cell, motif=FIESTA_MOTIF)
+            if w:
+                taken.add(w["cell"])
+                out.append(w)
+        return out
 
     def unesco(self, items: list[dict]) -> list[dict]:
         out = []
@@ -163,11 +211,13 @@ def build() -> None:
     heritage_in = load_interim_payload("wikidata_unesco")
     bic_in = load_interim_payload("visaf_bic")
     park_in = load_interim_payload("ign_ppnn")
+    fiestas_in = load_interim_payload("fiestas_turisticas")
     items = heritage_in["data"]["items"]
     heritage = make.unesco(items)
     park = make.park(park_in["data"]["parks"][0])
     monuments = make.monuments(bic_in["data"]["items"], heritage, MAX_WONDERS - len(heritage) - 1)
-    wonders = heritage + monuments + [park]
+    fiestas = make.fiestas(fiestas_in["data"]["fiestas"], {w["cell"] for w in heritage + monuments})
+    wonders = heritage + monuments + fiestas + [park]
     rank = Counter()
     for w in wonders:
         rank[w["rule"]] += 1
@@ -177,16 +227,17 @@ def build() -> None:
     camino = len({i["qid"] for i in items if i["unesco_id"].startswith("669-")})
     doc = {
         "version": 1,
-        "vintage": {"unesco": heritage_in["vintage"], "bic": bic_in["vintage"], "park": park_in["vintage"]},
-        "sources": ["wikidata_unesco", "visaf_bic", "ign_ppnn"],
-        "rules": rules(len(monuments), n_monuments, camino),
+        "vintage": {"unesco": heritage_in["vintage"], "bic": bic_in["vintage"], "park": park_in["vintage"],
+                    "fiestas": fiestas_in["vintage"]},
+        "sources": ["wikidata_unesco", "visaf_bic", "ign_ppnn", "fiestas_turisticas"],
+        "rules": rules(len(monuments), n_monuments, camino, len(fiestas)),
         "national": {"bic": len(bic_in["data"]["items"]), "bic_monuments": n_monuments,
                      "camino_elements": camino},
         "wonders": wonders,
     }
     write_web("wonders.json", doc)
     print(f"    {len(wonders)} wonders: {len(heritage)} World Heritage, {len(monuments)} BIC monuments, 1 national park "
-          f"({len(park['cells'])} hexes)")
+          f"({len(park['cells'])} hexes), {len(fiestas)} international festivals")
     for w in wonders:
         extra = w["metrics"].get("protected_km2")
         print(f"      {w['rule']:15} {w['rank']:2} {w['name']} ({w['metrics'].get('concello') or 'mar'})"
@@ -265,8 +316,9 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         per = Counter(w["rule"] for w in doc["wonders"])
         out.append(("PASS", f"wonders.json: {len(doc['wonders'])} wonders ("
                             + ", ".join(f"{k} {v}" for k, v in sorted(per.items())) + ")"))
-    if not 20 <= len(doc["wonders"]) <= MAX_WONDERS:
-        out.append(("WARN", f"wonders.json holds {len(doc['wonders'])} wonders (expected 20-{MAX_WONDERS})"))
+    fixed = sum(1 for w in doc["wonders"] if w.get("rule") != "fiesta_internacional")  # the festivals have no cap
+    if not 20 <= fixed <= MAX_WONDERS:
+        out.append(("WARN", f"wonders.json holds {fixed} wonders besides the festivals (expected 20-{MAX_WONDERS})"))
     size = path.stat().st_size
     if size > 300_000:
         out.append(("WARN", f"wonders.json is {size / 1e3:.0f} kB (eager files should stay under ~300 kB)"))

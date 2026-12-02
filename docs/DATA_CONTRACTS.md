@@ -46,6 +46,8 @@ Para resolver una comarca en el navegador se usa `stateIndex(w, ref)` de `world.
 | `districts.json` | `districts` | a petición | `cityView`, `advisors` | builder |
 | `infrastructure.json` | `infrastructure` | tras el primer fotograma | `ext/layers`, `advisors` | builder |
 | `wonders.json` | `wonders` | tras el primer fotograma | `ext/layers`, `advisors` | builder |
+| `seismic.json` | `seismic` | a petición (capa Sismos) | por escribir | builder |
+| `do.json` | `wine_do` | a petición (capa Denominaciones de origen) | por escribir | builder |
 | `trade.json` | `trade` | tras el primer fotograma | `ext/layers`, `advisors` | builder |
 | `fp.json` | `fp` | a petición (asesor de Formación profesional) | por escribir | builder (`check` de `build/fp.py`) |
 | `relief3d_detalle.bin` | `tools/prep_relief3d.py` | al pedirlo la vista 3D | `ext/relief3d/terrain.js` | nadie |
@@ -115,10 +117,16 @@ Lista ordenada por población descendente (hoy 56). El perfil económico lo comp
   "gdp_by_industry": null, "gdp_undisclosed": null, "gdp_estimated": null,
   // solo ciudades
   "counties": ["36057"], "footprint": [int], "pop_series": null,
+  "hotel": {"year": 2025, "viajeros": 530278, "pernoctaciones": 902686, "meses": 12, "source": "ine_eoh"} | null,
   "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 6, "growth": null,
             "food": 5, "production": 1, "gold": 1, "science": 2, "culture": 1}, "peers": ["15030", "..."]       // 5 ids
 }
 ```
+* `hotel` (D-007): Encuesta de Ocupación Hotelera del INE (tabla 2078, `ine_eoh`) de los 10 puntos turísticos de Galicia,
+  que son todos ciudad del mapa: A Coruña, Santiago, Lugo, Ribadeo, Vigo, Pontevedra, Viveiro, Ourense, O Grove y
+  Sanxenxo (Ribadeo, con 10 022 habitantes, pasa el corte por poco). `viajeros` y `pernoctaciones` suman los meses de
+  `year` con dato; `meses` (1 a 12) dice cuántos se publicaron: el INE omite los meses con secreto estadístico, así que
+  con `meses` < 12 las cifras son un mínimo (Ribadeo 8, Viveiro 6, O Grove y Sanxenxo 10). `null` en las otras 46 ciudades.
 * `median_rent`, `home_value`, `rent_burden`, `growth`, `growth_years` y `ranks.growth` son siempre `null`. Las claves
   del perfil económico tienen que existir (`check` las exige), pero no hay dato gallego.
 * `food` = afiliados en agricultura y pesca; `production` = industria + construcción; `gold` = PIB en euros;
@@ -192,7 +200,7 @@ Un concello por fila, en el orden de `world.counties`, orientado a columnas.
 
 ## lenses.json
 ```jsonc
-{ "vintage": "…", "groups": [{"id": "people", "name": "Población"}],   // people, prosperity, work, climate, risks, land
+{ "vintage": "…", "groups": [{"id": "people", "name": "Población"}],   // people, prosperity, work, tourism, climate, risks, land, landscape
   "lenses": [{ "id", "group", "name", "icon", "emoji", "unit", "description",
     "format": "int|eur|pct|float|years|category",      // check admite además usd y minutes
     "scale": "log|linear", "higher_is": "good|bad|neutral",
@@ -209,15 +217,33 @@ Un concello por fila, en el orden de `world.counties`, orientado a columnas.
 | `people` | `density` (int, log), `edad_media` (years), `nacidos_fuera`, `estudios_superiores` (pct) |
 | `prosperity` | `gdp_pc`, `renta_pc` (eur), `gini`, `p80p20` (float) |
 | `work` | `unemployment` (float), `agro_share`, `industry_share` (pct) |
+| `tourism` | `plazas_1000`, `turistas_hab`, `turistas_int_hab`, `turistas_total_hab` (float) |
 | `climate` | `temp`, `viento` (float), `precip`, `sol` (int), `humedad` (pct) |
 | `risks` | `incendios`, `inundacion` (pct), `incendio_anyo` (category, `sparse`: índice 0..9 = 2016..2025) |
 | `land` | `forest`, `farmland` (cultivo + pasto), `developed` (pct), `elevation` (int, m) |
+| `landscape` | `bares_1000`, `iglesias_km2`, `horreos_km2`, `cruceiros_km2`, `castros_km2`, `molinos_km2` (float), `super_gallegos` (pct, `sparse`) |
 
 * **OJO**: la lente `unemployment` va en parados por 100 habitantes; la columna del mismo nombre en `counties.json` y
   el campo de `cities.json` son fracciones 0..1.
 * Las lentes de concello reparten cada valor a sus casillas, ponderado por población. El clima se interpola desde
   estaciones. `density` = personas / área de tierra de la casilla; `check` compara su suma con el padrón (±0,5 %, solo
   si existen los datos intermedios).
+* **Turismo y Paisaje (D-007)**, todas lentes de concello repartidas por población. `plazas_1000` = plazas de alojamiento
+  turístico regulado (IGE 1826, 2026) por 1 000 habitantes del padrón de 2025; `turistas_hab` = turistas residentes fuera de España de 2025
+  (INE 52048, turismo receptor, estadística experimental por móviles) por habitante del padrón de 2025;
+  `turistas_int_hab` = turistas de otras provincias españolas de 2025 (INE 53465, operación 438, turismo interno
+  interprovincial por móviles, origen «Total Nacional», que no incluye la provincia del propio concello) por habitante
+  (fuente `ine_tmov_interno`; 312 concellos con dato); `turistas_total_hab` = suma de las dos por habitante, en blanco si
+  falta alguna. Ninguna cuenta a quien viaja dentro de su provincia. Los concellos sin dato (5 en `turistas_hab`, 1 en
+  `turistas_int_hab`) quedan en blanco; algunos concellos tienen menos de 12 meses con dato y salen más bajos.
+  Paisaje: recuentos de OpenStreetMap (`osm_poi`) por concello, asignados por el límite del IGN; `bares_1000` por 1 000
+  habitantes, el resto por km² de concello (la superficie de `ign_limites`). `iglesias_km2` deja fuera los lugares
+  de culto de otra religión. `super_gallegos` = supermercados de marca gallega entre los de marca gallega más los de
+  fuera (marcas clasificadas en `osm_poi`), en blanco con menos de 3 de esas marcas. La descripción de cada lente de
+  Paisaje dice que OSM da un mínimo de lo cartografiado, no un censo, con la fecha de la consulta. Mientras
+  `data/interim/osm_poi.json` no exista o no traiga las 7 categorías, las 7 lentes de Paisaje no se escriben (y el
+  check de `lenses` da `NOTE`, no `WARN`). `icon` usa ids que ya existen (`l-home`, `l-commute`, `l-amenities`,
+  `l-faith`...); los grupos `g-tourism` y `g-landscape` piden icono nuevo en `icons.js`.
 * El check del builder avisa si faltan lentes, da `FAIL` si queda alguna de usaciv (`faith`, `veterans`, `disasters`,
   `amenities`, `income`, `home`, `health`) y exige unidad de `density` que empiece por "habitantes".
 
@@ -307,43 +333,93 @@ IGE tabla 9002, **establecimientos** (unidades locales) por división CNAE-09. *
 
 ## infrastructure.json (tras el primer fotograma)
 ```jsonc
-{ "version": 1, "vintage": {"roads", "rail", "ports", "airports"},
-  "sources": ["osm_vias", "wikidata_puertos", "osm_aeropuertos"], "rules": {"roads", "rail", "ports", "airports"},
+{ "version": 1, "vintage": {"roads", "rail", "ports", "airports", "stations"},
+  "sources": ["osm_vias", "wikidata_puertos", "osm_aeropuertos", "renfe_gtfs"], "rules": {"roads", "rail", "ports", "airports", "stations"},
   "road_classes": [{"id": "autovia"}, {"id": "via_rapida"}],     // con name
   "rail_tiers":   [{"id": "principal"}, {"id": "secundaria"}],
   "roads": [[a, b, clase, "A-52" | null]],     // casillas vecinas, a < b, par único
   "rail":  [[a, b, nivel]], "ports": [{"id", "name", "authority", "type": "coastal",
              "x", "y", "cell", "county", "cbsa", "state"}],              // 6 hoy, por nombre; sin cifras de tráfico
   "airports": [{"id": "SCQ", "icao", "name", "city",
-                "x", "y", "cell", "county", "cbsa", "state"}]            // 3 hoy, por nombre; sin cifras de tráfico
+                "x", "y", "cell", "county", "cbsa", "state"}],           // 3 hoy, por nombre; sin cifras de tráfico
+  "stations": [{"id": "31412", "name": "A Coruña", "lon", "lat", "trips": 84,
+                "groups": {"Alta velocidad y larga distancia": 10, "Media distancia y regional": 74},
+                "x", "y", "cell", "county", "cbsa", "state"}]            // 132 hoy, por nombre
 }
 ```
 * Las vías son dibujo del mapa (OpenStreetMap ajustado a enlaces), no el trazado. Hoy: 1 590 enlaces de carretera y
   649 de ferrocarril. Puertos y aeropuertos no llevan cifras (toneladas, pasajeros, operaciones, mercancía): Puertos del Estado y Aena exigen autorización escrita previa (D-002). Regla de tamaño: todos iguales (nivel 1) y ordenados por nombre; el `check` falla si aparece `tons`, `passengers`, `operations`, `cargo_t`, `teus`, `rank` o `hub`.
+* **Estaciones (D-007)**: paradas de Renfe (GTFS oficial, AV, LD y MD; sin Cercanías) con al menos un tren el día de
+  servicio, que va en `vintage.stations` (hoy un miércoles laborable, 2026-12-02). `trips` = viajes que paran ese día
+  (uno por viaje y parada) = suma de `groups`. Grupos por `route_short_name` (mapeo explícito en `STATION_GROUPS` de
+  `infrastructure.py`, texto en `rules.stations`): «Alta velocidad y larga distancia» = AVE, AVLO, Alvia, Intercity;
+  «Media distancia y regional» = AVANT, Regional, MD (en este GTFS los trenes de ancho métrico de FEVE salen como
+  Regional). Un servicio sin grupo detiene el builder. Fuera quedan las paradas «-Turístico» (ids 99xxx) y las de fuera
+  de Galicia (`border` no nulo en `renfe_gtfs`). `cell` es la casilla de tierra gallega más cercana (como puertos y
+  aeropuertos); `lon`/`lat` son la posición real.
 * `check`: enlaces vecinos, ordenados, sin duplicados y con un extremo gallego; sitios en tierra gallega, cerca de su
   `x`/`y`, con ids únicos y `county`/`cbsa` conocidos.
 
 ## wonders.json (tras el primer fotograma)
 ```jsonc
-{ "version": 1, "vintage": {"unesco", "bic", "park"}, "sources": ["wikidata_unesco", "visaf_bic", "ign_ppnn"],
-  "rules": [{"id": "unesco|bic|parque_nacional", "kind", "kinds": [], "name", "year", "text"}],
+{ "version": 1, "vintage": {"unesco", "bic", "park", "fiestas"},
+  "sources": ["wikidata_unesco", "visaf_bic", "ign_ppnn", "fiestas_turisticas"],
+  "rules": [{"id": "unesco|bic|fiesta_internacional|parque_nacional", "kind", "kinds": [], "name", "year", "text"}],
   "national": {"bic": 653, "bic_monuments": 183, "camino_elements": 126},
   "wonders": [{"id", "name", "short", "kind": "landmark|natural", "rule", "rank",     // rank 1..N dentro de la regla
                "motif", "metrics": {}, "cells": [int] | null, "curated": false, "state_name": "comarca" | null,
-               "x", "y", "cell", "county", "cbsa", "state"}]                          // 25 hoy
+               "x", "y", "cell", "county", "cbsa", "state"}]                          // 40 hoy (25 + 15 fiestas)
 }
 ```
 | `rule` | Hoy | `metrics` | Orden |
 |---|---|---|---|
 | `unesco` | 6 | `{unesco_id, concello}` | alfabético |
 | `bic` | 18 | `{category, protected_km2, register_id, concello}` | superficie protegida |
+| `fiesta_internacional` | 15 | `{year, resolution_date, published, boe, url, at_town, concello}` | alfabético |
 | `parque_nacional` | 1 | `{area_km2, declared}` (`declared`: año, texto) | único |
 
+* **Fiestas (D-007)**: Fiesta de Interés Turístico Internacional, `kind` `landmark`, `motif` `quarter` («Old quarter» de
+  `sites.js`). `metrics.year` = año de la resolución del BOE (`resolution_date`; `published` = fecha del BOE; `boe` =
+  referencia; `url` = su página). Posición: la de Wikidata si la hay (hoy solo Arde Lucus); si no, el núcleo principal
+  del concello (`at_town` true): la casilla propia con más suelo construido que no tenga ya otra maravilla, con `x`/`y`
+  en su centro. Las fiestas no cuentan para el tope de 25 maravillas.
 * No hay visitas, universidades ni selección a mano. `protected_km2` mide terreno protegido, no importancia.
 * Parque nacional (Illas Atlánticas): `cells` tiene 32 casillas (solo 2 de tierra gallega), `state_name` es `null` y
   hoy `cell` cae en tierra, con `county`/`cbsa` "36057" y `state` "VIGO". El builder pone esos tres a `null` si `cell`
   cae fuera de tierra gallega, y `check` permite esa `cell` en agua solo para esta regla.
-* `check`: reglas con texto, `kind` dentro de `kinds`, `rank`, casillas, ids; `WARN` fuera de 20 a 25 maravillas.
+* `check`: reglas con texto, `kind` dentro de `kinds`, `rank`, casillas, ids; `WARN` fuera de 20 a 25 maravillas sin contar las fiestas.
+
+## seismic.json (a petición)
+Epicentros del catálogo del IGN (`ign_sismos`) con magnitud 2 o más, desde 2000 (D-007). Sin USGS ni EMSC.
+```jsonc
+{ "version": 1, "vintage": "Catálogo IGN, descargado el 2026-12-02", "sources": ["ign_sismos"],
+  "range": {"from": "2000-01-01", "to": "2026-12-02"},
+  "rules": {"selection", "cell", "order", "caveats"},
+  "events": [{"id": "280477", "t": "2000-01-01T11:55:25", "lon": -7.2718, "lat": 42.7785,
+              "cell": 12345 | -1, "mag": 2.4, "depth_km": 10.3, "place": "NW TRIACASTELA.LU"}]   // 2 015 hoy
+}
+```
+* Orden: magnitud descendente, y a igual magnitud el más reciente primero (hoy el mayor es M 4,3). `t` es la hora del
+  catálogo, sin zona. `place` es el texto del IGN (orientación + población + provincia o mar).
+* `cell`: casilla del mapa que contiene el epicentro, sea tierra gallega, mar o tierra de fuera (Portugal, Asturias,
+  León, Zamora), o -1 si cae fuera de la rejilla (hoy ninguno). El recuadro del catálogo no es Galicia.
+* `check`: claves, ids únicos, `mag` >= 2 y orden, `cell` en -1..N-1, posición dentro del recuadro. `WARN` sobre 300 kB
+  (hoy 281 kB).
+
+## do.json (a petición)
+Zonas de las denominaciones de origen de vino como listas de concellos (D-007), sacadas del apartado «Delimitación de la
+zona geográfica» de cada pliego (`agacal_do`).
+```jsonc
+{ "version": 1, "vintage": "pliegos de condiciones vigentes (DOG 2024-2025), comprobados 2026-12-02",
+  "sources": ["agacal_do"], "rules": "…",
+  "do": [{"id": "rias_baixas", "name": "Rías Baixas", "url": "pliego en el DOG",
+          "counties": [int],   // índices de world.json counties, orden ascendente; incluye los parciales
+          "partial": [int]}]   // subconjunto de counties: entran solo con parte de su territorio
+}
+```
+* Hoy: Rías Baixas 34 concellos (11 parciales), Ribeiro 14 (5), Ribeira Sacra 20 (20), Valdeorras 8 (0), Monterrei 8 (7).
+  Ningún concello está en dos denominaciones hoy. La zona se pinta por concello: en los parciales sobrestima el viñedo.
+* `check`: ids únicos, índices en rango y ordenados, `partial` dentro de `counties`.
 
 ## trade.json (tras el primer fotograma)
 Viajes de personas entre comarcas (MITMA, **un solo día laborable**, 12 de marzo de 2025). No son mercancías.
@@ -449,7 +525,7 @@ Salida CC BY-SA 4.0 (deriva de Abert@s). Builder `fp`; REQUIRES `_world`, `ign_l
 * `check()` valida: claves y licencia, 27 familias de `bridge`, 53 comarcas de `world.json`, centros completos y dentro del mapa, sumas de plazas, centros y jóvenes iguales entre centros, comarcas y Galicia, `places_per_1000` y `ratio` recalculados, `offer_share` suma 1, `est_share` suma 1, `nearest_km` en rango, PIE en el mapa. Avisa (WARN) si cambian 216 centros, 28 CIFP o ~29 000 plazas.
 
 ## sources.json
-Bibliografía generada por `build/catalog.py` desde el registro de fuentes y sus manifiestos (hoy 32).
+Bibliografía generada por `build/catalog.py` desde el registro de fuentes y sus manifiestos (hoy 40).
 ```jsonc
 [{"id", "title", "publisher", "homepage", "license", "description", "used_for": [], "vintage",
   "files": [{"file", "url", "retrieved", "sha256", "bytes"}]}]

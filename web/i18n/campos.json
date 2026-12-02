@@ -96,5 +96,7 @@
     "[].vintage",
     "[].publisher",
     "[].license"
-  ]
+  ],
+  "seismic": ["vintage", "rules.*"],
+  "do": ["vintage", "rules"]
 }

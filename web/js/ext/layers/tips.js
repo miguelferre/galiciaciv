@@ -19,6 +19,12 @@ export const FP_STATUS = {
 };
 const FP_TYPE = { CIFP: t("Centro integrado de FP (CIFP)"), IES: t("Instituto de educación secundaria (IES)") };
 
+// Service groups of infrastructure.stations[].groups (the keys are the castellano text of the file).
+const STATION_GROUPS = {
+  "Alta velocidad y larga distancia": t("Alta velocidad y larga distancia"),
+  "Media distancia y regional": t("Media distancia y regional"),
+};
+
 export const tips = {
   // A centre with FP offer: its top families by places (cycles = rows of the offer, one per cycle and shift).
   fpCentre(c, m) {
@@ -97,6 +103,10 @@ export const tips = {
     if (where) lines.push(muted(esc(where)));
     lines.push(esc(rule?.name || k));
     if (mt.unesco_id) lines.push(t("Referencia UNESCO {id}", { id: esc(mt.unesco_id) }));
+    if (x.rule === "fiesta_internacional") {
+      if (mt.year) lines.push(t("Resolución de {year}", { year: esc(mt.year) }));
+      if (mt.boe) lines.push(muted(t("Referencia {id}", { id: esc(mt.boe) })));
+    }
     if (mt.category) lines.push(t("Categoría: {c}", { c: esc(mt.category) }));
     if (mt.protected_km2 != null) lines.push(t("{n} km² de área protegida", { n: dec(mt.protected_km2, mt.protected_km2 < 10 ? 2 : 0) }));
     if (mt.area_km2 != null) lines.push(mt.declared ? t("{n} km² · declarado en {year}", { n: int(mt.area_km2), year: esc(mt.declared) }) : `${int(mt.area_km2)} km²`);
@@ -113,6 +123,39 @@ export const tips = {
     const row = ci >= 0 ? m.camino?.byConcello[raw.counties[ci].geoid] : null;
     if (row) lines.push(t("{km} km de Camino {lugar}", { km: dec(row.km), lugar: esc(prep("en", raw.counties[ci].name)) }));
     lines.push(muted(esc(m.data.camino?.attribution || "")));
+    return lines.join("<br>");
+  },
+  quake(e) {
+    const when = new Date(String(e.t).slice(0, 10) + "T12:00:00");
+    const date = Number.isNaN(when.getTime()) ? String(e.t).slice(0, 10) : when.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
+    const hour = String(e.t).slice(11, 16);
+    return [
+      `<b>${t("Magnitud {m}", { m: dec(e.mag) })}</b>`,
+      `${esc(date)}${hour ? ` · ${esc(hour)}` : ""}`,
+      esc(e.place || ""),
+      t("Profundidad: {d} km", { d: dec(e.depth_km) }),
+      muted(t("Catálogo de terremotos del IGN")),
+    ].join("<br>");
+  },
+  wineDo(it, m) {
+    const raw = m.w.raw;
+    const lines = [`<b>${t("D. O. {name}", { name: esc(it.data.do.name) })}</b>`];
+    lines.push(t("Concello: {c}", { c: esc(raw.counties[it.county]?.name || "") }));
+    if (it.partial) lines.push(muted(t("Parte del concello")));
+    const day = /\/(\d{4})(\d{2})(\d{2})\//.exec(it.data.do.url || "");
+    lines.push(muted(day ? t("Pliego de condiciones (DOG, {d})", { d: `${day[3]}/${day[2]}/${day[1]}` }) : t("Pliego de condiciones (DOG)")));
+    lines.push(muted(t("La zona se pinta por concellos: sobrestima el viñedo.")));
+    return lines.join("<br>");
+  },
+  station(st, m) {
+    const v = String(m.data.infrastructure?.vintage?.stations || "");
+    const iso = /(\d{4}-\d{2}-\d{2})/.exec(v.slice(v.indexOf("servicio") >= 0 ? v.indexOf("servicio") : 0));
+    const d = iso ? new Date(iso[1] + "T12:00:00") : null;
+    const day = d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+    const lines = [`<b>${esc(st.name)}</b>`, t("<b>{n}</b> trenes al día", { n: int(st.trips) }) + (day ? ` ${muted(esc(day))}` : "")];
+    for (const [g, n] of Object.entries(st.groups || {})) lines.push(`${esc(STATION_GROUPS[g] || g)}: ${int(n)}`);
+    lines.push(muted(t("Horarios de Renfe (GTFS, CC BY 4.0)")));
+    lines.push(muted(t("Un tren por viaje y parada, en un día laborable; Cercanías no incluida.")));
     return lines.join("<br>");
   },
   route(rt, m) {

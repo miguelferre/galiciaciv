@@ -3,6 +3,15 @@ import { esc } from "../format.js";
 import { isCapital, stateIndex } from "../world.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel, hidePanel } from "./infoPanel.js";
 import { t } from "../i18n.js";
+import { int } from "../format.js";
+
+// "Hoteles (INE, EOH 2025)": travellers and overnight stays of the 10 tourist points (cities.json hotel, null elsewhere).
+function hotelHtml(h) {
+  const rows = `<div class="stat-row"><span class="sl">${t("Viajeros alojados")}</span><span><b>${int(h.viajeros)}</b></span></div>
+    <div class="stat-row"><span class="sl">${t("Pernoctaciones")}</span><span><b>${int(h.pernoctaciones)}</b></span></div>`;
+  const warn = h.meses < 12 ? `<p class="muted">${t("Solo {n} meses con dato: el INE omite los meses con secreto estadístico, así que las cifras son un mínimo.", { n: h.meses })}</p>` : "";
+  return rows + warn;
+}
 
 /**
  * ctx: {w, nation, onClose, onPedia, onState(stateIndex)}
@@ -34,6 +43,7 @@ export function openCityPanel(city, ctx) {
       { title: t("Rendimientos"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
       { title: t("Paro, renta y PIB"), html: amenities(city, n) + gdpRow(city) },
       { title: t("Sectores · dónde trabaja la gente"), html: industries(city, nation) },
+      ...(city.hotel ? [{ title: t("Hoteles (INE, EOH {year})", { year: city.hotel.year }), html: hotelHtml(city.hotel) }] : []),
     ],
     foot: `${t("Fuente: {v}", { v: esc(nation.vintage) })}${nation.gdp_vintage ? `; ${t("PIB: {v}", { v: esc(nation.gdp_vintage) })}` : ""}.
       ${t("Verde ×N = el peso de este sector en el empleo es N veces el de Galicia.")}`,

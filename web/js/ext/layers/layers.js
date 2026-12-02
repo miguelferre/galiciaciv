@@ -1,15 +1,17 @@
 // Static map layers for the map art, as factories over a model (model.js) and a switch state, so the app
 // (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing.
 //
-//   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, military, wonders, trade, camino, fp} (booleans, read live)
+//   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, military, wonders, trade, camino, fp, seismic, wineDo} (booleans, read live)
 //
 // z slots (render/map.js Z): roads 55 and rail 56 (above rivers and borders, under city tiles), protected land 57 and
 // restricted ground 58 (hatching on hexes), ports & airports 65, forts 66, wonders 67 (above city tiles, under the fog),
 // name plates 68 (forts and wonders laid out together, clear of city banners and City View district plaques), trade
-// routes 85 (above resources, under state names), Caminos de Santiago 84 (just under the trade routes). Everything is drawn into the cached static map; nothing animates.
+// routes 85 (above resources, under state names), Caminos de Santiago 84 (just under the trade routes),
+// denominaciones de origen 52 (fill) and 69 (names), sismos 62, estaciones de tren 64 (above the city tiles). Everything is drawn into the cached static map; nothing animates.
 import { drawRoads, drawRail, drawPort, drawAirport, drawTradeRoutes, hitRoute, ROAD_MIN_RPX } from "../../render/art/improvements.js";
 import { drawFort, drawRestricted, drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
 import { visibleSites, siteSize, hitSites } from "./model.js";
+import { quakeStyle, quakeMinMag } from "./seismic.js";
 import { POP_SCALE } from "../../render/art/city.js";
 import { REF_KM } from "../../render/art/lod.js";
 import { esc } from "../../format.js";
@@ -239,6 +241,150 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     tooltip: (it) => (it.kind === "fp-pie" ? tips.fpPie?.(it.data, m) : tips.fpCentre?.(it.data, m)) ?? null,
   };
 
+  // Sismos (seismic.json): one circle per epicentre, radius and colour by magnitude (seismic.js). At low zoom only the
+  // stronger ones are drawn, so ~2 000 events never cover the map; the hit test uses the same filter.
+  const quakeList = (Rpx) => {
+    const min = quakeMinMag(Rpx);
+    const out = [];
+    for (const q of m.seismic) { if (q.data.mag < min) break; out.push(q); } // the file is sorted by magnitude, strongest first
+    return out;
+  };
+  const seismic = {
+    id: "seismic", z: 62, minRpx: 0,
+    visible: () => !!on.seismic && m.seismic.length > 0,
+    sig: ver,
+    draw(ctx, vp, w, o) {
+      const s = vp.s, pad = 20 / s;
+      const list = quakeList(o.Rpx);
+      ctx.lineWidth = 1 / s;
+      // weakest first: the strong ones end on top
+      for (let k = list.length - 1; k >= 0; k--) {
+        const q = list[k];
+        if (!inVp(q, vp, pad)) continue;
+        const st = quakeStyle(q.data.mag, o.Rpx);
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, st.r / s, 0, Math.PI * 2);
+        ctx.fillStyle = st.fill;
+        ctx.fill();
+        ctx.strokeStyle = st.stroke;
+        ctx.stroke();
+      }
+    },
+    hit: (x, y, Rpx) => {
+      const s = Rpx / grid().R;
+      let best = null, bestD = Infinity;
+      for (const q of quakeList(Rpx)) {
+        const r = Math.max(quakeStyle(q.data.mag, Rpx).r, 4) / s;
+        const d = (q.x - x) ** 2 + (q.y - y) ** 2;
+        if (d <= r * r && d < bestD) { bestD = d; best = q; }
+      }
+      return best ? { kind: "quake", data: best.data } : null;
+    },
+    tooltip: (it) => tips.quake?.(it.data, m) ?? null,
+  };
+
+  // Denominaciones de origen (do.json): the hexes of each zone's concellos tinted in the DO's colour (the concellos that
+  // enter with part of their land, paler), the outline of the zone and, in a layer above, its name.
+  const wineDo = {
+    id: "wine_do", z: 52, minRpx: 0,
+    visible: () => !!on.wineDo && m.wineDo.length > 0,
+    sig: ver,
+    draw(ctx, vp, w, o) {
+      const s = vp.s, pad = 2 * (o.Rpx / s);
+      const k = o.lens ? 0.5 : 1; // a lens owns the hex colours: the zones then show mostly by their outline
+      const inV = (b) => !(b[2] < vp.x0 - pad || b[0] > vp.x1 + pad || b[3] < vp.y0 - pad || b[1] > vp.y1 + pad);
+      for (const it of m.wineDo) {
+        if (!inV(it.all.bbox)) continue;
+        ctx.fillStyle = it.color;
+        if (it.full) { ctx.globalAlpha = 0.5 * k; ctx.fill(it.full.path); }
+        if (it.part) { ctx.globalAlpha = 0.2 * k; ctx.fill(it.part.path); }
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const it of m.wineDo) {
+        if (!inV(it.all.bbox)) continue;
+        ctx.strokeStyle = "rgba(8,12,20,.6)";
+        ctx.lineWidth = Math.max(2.4, Math.min(4.4, o.Rpx * 0.12)) / s;
+        ctx.stroke(it.all.edges);
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = Math.max(1.4, Math.min(2.8, o.Rpx * 0.07)) / s;
+        ctx.stroke(it.all.edges);
+      }
+    },
+    hit(x, y) {
+      const cell = grid().cellAt(x, y);
+      if (cell < 0) return null;
+      const ci = m.w.raw.county?.[cell];
+      if (ci == null || ci < 0) return null;
+      for (const it of m.wineDo) if (it.byCounty.has(ci)) return { kind: "wine_do", data: it, county: ci, partial: it.byCounty.get(ci) };
+      return null;
+    },
+    tooltip: (it) => tips.wineDo?.(it, m) ?? null,
+  };
+  const wineDoNames = {
+    id: "wine_do_names", z: 69, minRpx: 0,
+    visible: () => !!on.wineDo && m.wineDo.length > 0,
+    sig: ver,
+    draw(ctx, vp, w, o) {
+      o.screen();
+      const size = Math.max(11, Math.min(15, 9 + o.Rpx * 0.25));
+      ctx.font = `700 ${size}px "Trebuchet MS", system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3.5;
+      for (const it of m.wineDo) {
+        const [sx, sy] = o.toScreen(it.label.x, it.label.y);
+        ctx.strokeStyle = "rgba(8,12,20,.85)";
+        ctx.strokeText(it.do.name, sx, sy);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(it.do.name, sx, sy);
+      }
+      o.world();
+    },
+  };
+
+  // Estaciones de Renfe (infrastructure.stations): a dot per station from a middle zoom, radius by trains a day. They
+  // belong to the Ferrocarril switch. Position: the station's own point (map km), not its hex.
+  const stationR = (trips, Rpx) => Math.max(2.8, Math.min(9.5, 2.4 + Math.sqrt(trips) * 0.62)) * Math.min(1.25, 0.85 + Rpx / 50);
+  const stations = {
+    id: "stations", z: 64, minRpx: 12 * geo,
+    visible: () => !!on.rail && m.stations.length > 0,
+    sig: ver,
+    draw(ctx, vp, w, o) {
+      const s = vp.s, pad = 20 / s;
+      for (const st of m.stations) { // fewest trains first: the busy ones on top
+        if (!inVp(st, vp, pad)) continue;
+        const r = stationR(st.data.trips, o.Rpx) / s;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, r + 1.4 / s, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(10,14,22,.9)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#e9e3d3";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, r * 0.38, 0, Math.PI * 2);
+        ctx.fillStyle = "#c0392b";
+        ctx.fill();
+      }
+    },
+    hit: (x, y, Rpx) => {
+      const s = Rpx / grid().R;
+      let best = null, bestD = Infinity;
+      for (const st of m.stations) {
+        const r = (stationR(st.data.trips, Rpx) + 3) / s;
+        const d = (st.x - x) ** 2 + (st.y - y) ** 2;
+        if (d <= r * r && d < bestD) { bestD = d; best = st; }
+      }
+      return best ? { kind: "station", data: best.data } : null;
+    },
+    tooltip: (it) => tips.station?.(it.data, m) ?? null,
+  };
+
+
   // Name plates under the forts (major ones, close in) and wonders, laid out together in one pass (wonders first, by
   // rank), so no two overlap; each keeps clear of where city banners stand and, in the City View, of the hexes that
   // hold a district plaque.
@@ -319,5 +465,5 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     o.world();
   }
 
-  return [roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, camino, fp, trade];
+  return [roads, rail, wineDo, wineDoNames, protectedLand, restricted, seismic, stations, hubs, forts, wonders, plates, camino, fp, trade];
 }

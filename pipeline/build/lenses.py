@@ -19,15 +19,17 @@ from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, load_interim_payload, write_web
+from . import poi
 from .cities import clean_paro, nearest_land
 from .climate import idw, idw_temperature
 from .galicia import concello_info
 from .lens_meta import (CLIMATE_FIELDS, CLIMATE_LENSES, CONCELLO_LENSES, DOMAIN_NOTE, ELEVATION, FIRE_YEARS,
-                        GROUPS, LAND_LENSES, RISK_LENSES)
+                        GROUPS, LAND_LENSES, LANDSCAPE_LENSES, RISK_LENSES)
 from .overlay import cell_shares, polygon_spans, union
 
 REQUIRES = ["_world", "world.json", "ign_limites", "ine_padron", "ige_pib", "ige_afiliacion", "ige_paro",
-            "meteogalicia", "ine_adrh", "ige_poboacion", "ige_censo", "effis", "snczi"]
+            "meteogalicia", "ine_adrh", "ige_poboacion", "ige_censo", "effis", "snczi", "ige_turismo", "ine_tmov",
+            "ine_tmov_interno", "osm_poi"]
 PRODUCES = ["lenses.json"]
 
 
@@ -49,8 +51,19 @@ def percentile_domain(values: list, log: bool) -> list[float] | None:
     return [lo, hi] if hi > lo else [lo, nice(vals[-1], True)]
 
 
+_POI: dict = {}  # cache of poi.load (it assigns ~100 000 points to concellos)
+
+
+def poi_counts():
+    """OSM counts per concello (poi.load), or None while osm_poi is missing or incomplete."""
+    if "v" not in _POI:
+        _POI["v"] = poi.load(load_interim("ign_limites")["counties"])
+    return _POI["v"]
+
+
 def concello_metrics(geoids: list[str]) -> list[dict]:
-    """Per concello (same order as geoids): pop plus the values behind the concello lenses (None = missing)."""
+    """Per concello (same order as geoids): pop plus the values behind the concello lenses (None = missing).
+    The landscape values (osm_poi) are None for every concello while osm_poi is missing."""
     pop = load_interim("ine_padron")["by_concello"]
     pib = load_interim("ige_pib")["by_concello"]
     aff = load_interim("ige_afiliacion")["by_concello"]
@@ -58,8 +71,14 @@ def concello_metrics(geoids: list[str]) -> list[dict]:
     renta = load_interim("ine_adrh")["by_concello"]
     pobo = load_interim("ige_poboacion")["by_concello"]
     censo = load_interim("ige_censo")["by_concello"]
+    tur = load_interim("ige_turismo")["concellos"]
+    tmov = load_interim("ine_tmov")["concellos"]
+    tint = load_interim("ine_tmov_interno")["concellos"]
+    area = {g: i["area_km2"] for g, i in concello_info().items()}
+    osm = poi_counts()
+    osm_vals = poi.values(osm, geoids, pop, area) if osm else {k: [None] * len(geoids) for k in LANDSCAPE_LENSES}
     out = []
-    for g in geoids:
+    for k, g in enumerate(geoids):
         p, a = pop.get(g), aff.get(g) or {}
         tot = a.get("total")
         pr = clean_paro(paro, g)
@@ -68,6 +87,11 @@ def concello_metrics(geoids: list[str]) -> list[dict]:
             "renta_pc": r.get("net_income_pc"), "gini": r.get("gini"), "p80p20": r.get("p80p20"),
             "edad_media": po.get("mean_age"), "nacidos_fuera": po.get("born_outside_galicia_share"),
             "estudios_superiores": ce.get("higher_share"),
+            "plazas_1000": tur[g]["plazas"] / p * 1000 if p and g in tur else None,
+            "turistas_hab": tmov[g]["turistas"] / p if p and g in tmov else None,
+            "turistas_int_hab": tint[g]["turistas"] / p if p and g in tint else None,
+            "turistas_total_hab": (tmov[g]["turistas"] + tint[g]["turistas"]) / p if p and g in tmov and g in tint else None,
+            **{key: vals[k] for key, vals in osm_vals.items()},
             "geoid": g, "pop": p,
             "gdp": pib.get(g),
             "gdp_pc": pib[g] / p if p and pib.get(g) is not None else None,
@@ -147,6 +171,7 @@ def build() -> None:
     hex_area = 1.5 * math.sqrt(3) * grid.radius**2
     info = concello_info()
     county = concello_metrics(world["counties"])
+    osm_poi = poi_counts()
     total_hits = Counter(k for s in samples for k in s if k >= 0)
 
     small_by_cell: dict[int, list[int]] = {}  # concellos no sample hits: whole population on the nearest cell
@@ -185,9 +210,14 @@ def build() -> None:
         "values": density,
     }]
     for lid, meta in CONCELLO_LENSES.items():
-        digits = (4 if meta["format"] == "pct" else 1 if lid in ("unemployment", "edad_media", "gini")
+        digits = (4 if meta["format"] == "pct" or lid.endswith("_km2") else 1 if lid in ("unemployment", "edad_media", "gini", "plazas_1000")
                   else 0 if meta["format"] == "eur" else 2)
-        lenses.append({"id": lid, **meta, "values": spread(weights, [c[lid] for c in county], digits)})
+        values = spread(weights, [c[lid] for c in county], digits)
+        if lid in LANDSCAPE_LENSES and not osm_poi:
+            print(f"    ! {lid}: osm_poi is missing or incomplete, lens left out")
+            continue
+        lens_meta = {**meta, "description": meta["description"].replace("{OSM_DATE}", osm_poi["date"] if osm_poi else "")}
+        lenses.append({"id": lid, **lens_meta, "values": values})
 
     stations = load_interim("meteogalicia")["stations"]
     for lid, meta in CLIMATE_LENSES.items():
@@ -213,7 +243,8 @@ def build() -> None:
             lens["description"] += DOMAIN_NOTE
     groups = [g for g in GROUPS if any(l["group"] == g["id"] for l in lenses)]
     vint = load_interim_payload("meteogalicia")["vintage"]
-    write_web("lenses.json", {"vintage": f"INE 2025, IGE 2023-2026, MeteoGalicia 2025 ({vint})",
+    osm_part = f", OpenStreetMap {osm_poi['date']}" if osm_poi else ""
+    write_web("lenses.json", {"vintage": f"INE 2025, IGE 2023-2026, MeteoGalicia 2025 ({vint}){osm_part}",
                               "groups": groups, "lenses": lenses})
 
 
@@ -229,6 +260,9 @@ def check(web_dir) -> list[tuple[str, str]]:
     out = []
     want = ["density", *CONCELLO_LENSES, *CLIMATE_LENSES, *RISK_LENSES, *LAND_LENSES, "elevation"]
     missing = [i for i in want if i not in by_id]
+    if missing and set(missing) <= set(LANDSCAPE_LENSES):  # the landscape lenses wait for osm_poi
+        out.append(("NOTE", f"landscape lenses missing (osm_poi not processed): {missing}"))
+        missing, want = [], [i for i in want if i not in LANDSCAPE_LENSES]
     only_density = set(missing) == set(want) - {"density"}  # a dataset without the Galician lenses at all
     out.append(("NOTE" if only_density else "WARN", f"lenses missing: {missing}") if missing else ("PASS", f"all {len(want)} Galician lenses present"))
     us = [i for i in by_id if i in ("faith", "veterans", "disasters", "amenities", "income", "home", "health")]

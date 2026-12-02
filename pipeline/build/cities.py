@@ -18,7 +18,7 @@ from .galicia import JOB_LABELS, comarca_tables, concello_info
 from .growth import Growth
 from .yields import GDP_YEAR, YIELDS, branch_affiliates, economy, industries, mean_income
 
-REQUIRES = ["_world", "ign_limites", "ige_comarcas", "ine_padron", "ige_pib", "ige_afiliacion", "ige_paro", "ine_adrh", "ige_ramas"]
+REQUIRES = ["_world", "ign_limites", "ige_comarcas", "ine_padron", "ige_pib", "ige_afiliacion", "ige_paro", "ine_adrh", "ige_ramas", "ine_eoh"]
 PRODUCES = ["cities.json", "nation.json"]
 
 MIN_POP = 10_000
@@ -154,6 +154,9 @@ def build() -> None:
     pib, aff, paro = pib_p["data"], aff_p["data"], paro_p["data"]
     renta = load_interim("ine_adrh")["by_concello"]
     ramas = load_interim("ige_ramas")
+    eoh = load_interim("ine_eoh")
+    hotel = {p["ine5"]: {"year": eoh["year"], "viajeros": p["viajeros"], "pernoctaciones": p["pernoctaciones"],
+                         "meses": p["meses"], "source": "ine_eoh"} for p in eoh["points"]}
     info = concello_info()
     comarcas, comarca_of = comarca_tables()
     proj = MapProjection(**world["projection"])
@@ -177,6 +180,7 @@ def build() -> None:
                       branch=branch_affiliates(aff["by_concello"].get(geoid), ramas["by_concello"].get(geoid))),
             "growth": gro.concellos([geoid]), "growth_years": gro.years,
             "counties": [geoid], "pop_series": gro.pop_series(geoid),
+            "hotel": hotel.get(geoid),  # D-007: hotel survey (EOH) of the tourist points; null elsewhere
         })
     cities.sort(key=lambda c: -c["population"])
 
@@ -199,6 +203,8 @@ def build() -> None:
 
     capitals = [c["name"] for c in cities if c["capital"]]
     print(f"    {len(cities)} cities (>= {MIN_POP:,} inhabitants); capital: {capitals}")
+    lost = sorted(set(hotel) - {c["id"] for c in cities})
+    print(f"    hotel survey on {len(hotel) - len(lost)} cities" + (f"; points that are not cities: {lost}" if lost else ""))
     no_city = [com["name"] for code, com in comarcas.items()
                if code in state_idx and not any(code in c["states"] for c in cities)]
     print(f"    {len(no_city)} comarcas without a city (no extra city added): {', '.join(no_city[:6])} ...")

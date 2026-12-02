@@ -14,7 +14,7 @@ export const LANGS = ["gl", "es"];
 const STORE_KEY = "galiciaciv.lang";
 // Dictionary files in web/i18n/gl/, one per batch of the translation (each has a "_meta" block with its review
 // state). Add a file here when a new batch starts.
-export const GL_FILES = ["t1-barra", "t2-asesores", "t3-resto"];
+export const GL_FILES = ["t1-barra", "t2-asesores", "t3-resto", "t4-turismo"];
 
 let LANG = "es";
 let DICT = Object.create(null);

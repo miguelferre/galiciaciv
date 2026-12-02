@@ -65,7 +65,7 @@ export function createModel(w) {
   const geo = () => w.grid.R / REF_KM;
   const m = {
     w, version: 0, data: {},
-    net: null, ports: [], airports: [], installations: [], ranges: [], parks: [], wonders: [], routes: [], camino: null, fp: null,
+    net: null, ports: [], airports: [], installations: [], ranges: [], parks: [], wonders: [], routes: [], camino: null, fp: null, seismic: [], stations: [], wineDo: [],
     rangeById: new Map(),
     _vis: new Map(),
   };
@@ -73,6 +73,8 @@ export function createModel(w) {
     m.data[name] = data || null;
     if (name === "infrastructure") {
       m.net = data ? prepareNetwork(w, data) : null;
+      m.stations = (data?.stations || []).filter((st) => Number.isFinite(st.x) && Number.isFinite(st.y) && st.trips > 0)
+        .map((st) => ({ kind: "station", data: st, x: st.x, y: st.y })).sort((a, b) => a.data.trips - b.data.trips);
       m.ports = (data?.ports || []).filter(okCell(w)).map((p) => ({
         kind: "port", data: p, cell: p.cell, tier: portTier(p), prio: 300 + (p.rank || 99),
         minRpx: SITE_RULES.port.minRpx(p) * geo(), pref: waterAngle(w, p),
@@ -101,12 +103,68 @@ export function createModel(w) {
       m.camino = data ? prepareCamino(data) : null;
     } else if (name === "fp") {
       m.fp = data ? prepareFp(data) : null;
+    } else if (name === "seismic") {
+      m.seismic = data ? prepareSeismic(w, data) : [];
+    } else if (name === "do") {
+      m.wineDo = data ? prepareDo(w, data) : [];
     }
     place(m);
     m._vis.clear();
     m.version++;
   };
   return m;
+}
+
+// seismic.json → events (strongest first, as in the file) with the point where each is drawn: its hex centre moved
+// by a small fixed offset from its id, so the events of one hex do not hide each other (a hex is ~2 km across).
+function prepareSeismic(w, d) {
+  const { grid } = w;
+  const out = [];
+  for (const e of d.events || []) {
+    if (!Number.isInteger(e.cell) || e.cell < 0 || e.cell >= grid.size || !Number.isFinite(e.mag)) continue;
+    const h = hashStr(e.id);
+    const a = ((h & 0xffff) / 0xffff) * Math.PI * 2, r = (((h >>> 16) & 0xff) / 255) * 0.6 * grid.R;
+    out.push({ kind: "quake", data: e, x: grid.cx(e.cell) + Math.cos(a) * r, y: grid.cy(e.cell) + Math.sin(a) * r });
+  }
+  return out;
+}
+
+// Colour of each denominación (the same in every language); an id not listed takes the next free one.
+export const DO_COLORS = { rias_baixas: "#3d9be9", ribeiro: "#f0a030", ribeira_sacra: "#c05cd0", valdeorras: "#e8505b", monterrei: "#2fc39a" };
+const DO_SPARE = ["#8bc34a", "#ff7ab8", "#b0b0b0"];
+
+/** do.json → [{do, color, cells (full), partialCells, set (all, prepareCellSet), full, part, byCounty: Map(index → partial?), label: {x, y}}]. */
+function prepareDo(w, d) {
+  const { grid, raw } = w;
+  const owner = new Map(); // county index → denominación index
+  const list = (d.do || []).map((x, k) => ({ do: x, color: DO_COLORS[x.id] || DO_SPARE[k % DO_SPARE.length], byCounty: new Map(), cells: [], partialCells: [] }));
+  list.forEach((it, k) => {
+    const part = new Set(it.do.partial || []);
+    for (const c of it.do.counties || []) { owner.set(c, k); it.byCounty.set(c, part.has(c)); }
+  });
+  for (let i = 0; i < grid.size; i++) {
+    const ci = raw.county?.[i];
+    if (ci == null || ci < 0 || !owner.has(ci)) continue;
+    const it = list[owner.get(ci)];
+    (it.byCounty.get(ci) ? it.partialCells : it.cells).push(i);
+  }
+  for (const it of list) {
+    const all = [...it.cells, ...it.partialCells];
+    it.all = prepareCellSet(w, all);
+    it.full = it.cells.length ? prepareCellSet(w, it.cells) : null;
+    it.part = it.partialCells.length ? prepareCellSet(w, it.partialCells) : null;
+    // label spot: the land cell closest to the mean of the zone (a mean alone can fall in a gap of a split zone)
+    let mx = 0, my = 0;
+    for (const c of all) { mx += grid.cx(c); my += grid.cy(c); }
+    mx /= all.length || 1; my /= all.length || 1;
+    let best = all[0], bd = Infinity;
+    for (const c of all) {
+      const dd = (grid.cx(c) - mx) ** 2 + (grid.cy(c) - my) ** 2;
+      if (dd < bd) { bd = dd; best = c; }
+    }
+    it.label = best == null ? null : { x: grid.cx(best), y: grid.cy(best) };
+  }
+  return list.filter((it) => it.label);
 }
 
 /** fp.json → {centres, pie, families: Map(id → name)}: points in map km, the ones to draw last (CIFP) at the end. */

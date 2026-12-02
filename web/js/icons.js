@@ -244,6 +244,25 @@ const RAW = {
       F(circle(12, 12, 1.4)),
     ],
   },
+  'g-tourism': {
+    // a suitcase with a luggage tag
+    bg: '#8a4a1c',
+    paths: [
+      T(rrect(8.6, 2.2, 6.8, 3.4, 1.4)),
+      F(rrect(2.6, 5.6, 18.8, 14.4, 2.4)),
+      D('M2.6 11.4h18.8M9.4 11.4v2.6h5.2v-2.6', 1.2),
+    ],
+  },
+  'g-landscape': {
+    // a hill with a church spire and a tree
+    bg: '#3f6a52',
+    paths: [
+      F('M1.4 20.6c3.6-6.4 7.2-8.4 10.6-8.4s7.8 2.2 10.6 8.4Z'),
+      T('M17.2 7.4l2.2-3.2 2.2 3.2v4.4h-4.4Z'),
+      T(circle(6, 7.6, 3)),
+      D('M6 10.6v4', 1.2),
+    ],
+  },
   'g-land': {
     bg: '#4e6a2e',
     paths: [

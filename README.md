@@ -30,24 +30,37 @@ El registro completo, con la atribución exacta de cada fuente y los avisos ante
 | MITMA (movilidad) | Licencia de datos abiertos del MITMA (compartir igual los datos) |
 | IGN / OAPN (parque nacional) | CC BY 4.0 |
 | Wikidata (Patrimonio Mundial) | CC0 |
+| IGE / Axencia de Turismo (alojamientos turísticos, tabla 1826) | CC BY-SA 4.0 (compartir igual) |
+| INE (Encuesta de Ocupación Hotelera, tabla 2078; turistas extranjeros por municipio, tabla 52048; turistas de otras provincias por municipio, tabla 53465) | Aviso legal del INE: reutilización con cita (los dos últimos son estadística experimental) |
+| OpenStreetMap (bares, templos, hórreos, cruceiros, castros, supermercados y molinos) | ODbL 1.0 (compartir igual) |
+| IGN (catálogo de terremotos) | Orden FOM/2807/2015, compatible con CC BY 4.0 |
+| Renfe (horarios GTFS: estaciones y trenes al día) | CC BY 4.0, © Renfe Operadora |
+| BOE (resoluciones de las fiestas de interés turístico internacional) | Reutilización con cita del BOE |
+| AGACAL / DOG (pliegos de las denominaciones de origen de vino) | Hechos de documentos oficiales, con cita |
 
 ## Lentes y rendimientos
 
-23 lentes en seis grupos: Población (densidad, edad media, nacidos fuera de Galicia, estudios superiores),
+32 lentes en ocho grupos: Población (densidad, edad media, nacidos fuera de Galicia, estudios superiores),
 Prosperidad (PIB por habitante, renta por persona, Gini, P80/P20), Trabajo (paro, afiliación agraria e
-industrial), Clima (temperatura, lluvia, viento, sol, humedad), Riesgos (superficie quemada 2016-2025, año
-del mayor incendio, zona inundable T=100) y Terreno (bosque, cultivo y prado, suelo urbanizado, altitud).
+industrial), Turismo (plazas de alojamiento turístico por 1 000 habitantes, turistas extranjeros por habitante, turistas de otras provincias por habitante y la suma de ambos; no cuentan a quien viaja dentro de su provincia), Clima (temperatura, lluvia, viento, sol, humedad), Riesgos (superficie quemada 2016-2025, año
+del mayor incendio, zona inundable T=100) y Terreno (bosque, cultivo y prado, suelo urbanizado, altitud) y Paisaje (bares y cafeterías por 1 000 habitantes; iglesias y capillas, hórreos, cruceiros, castros y
+molinos de agua por km²; y la parte de los supermercados que es de marca gallega). Paisaje sale de OpenStreetMap: es
+un mínimo de lo cartografiado por voluntarios, no un censo, y los castros están poco cartografiados.
 Ciencia y Cultura son una estimación: el porcentaje de una rama de la tabla 10058 del IGE por el total de
 afiliados (detalle en `pipeline/build/yields.py`).
 
 ## Capas del mapa
 
-El menú **Mapa** enciende y apaga carreteras, ferrocarril, puertos y aeropuertos, maravillas y comercio. El botón
+El menú **Mapa** enciende y apaga carreteras, ferrocarril, puertos y aeropuertos, maravillas, comercio, sismos y denominaciones de origen. El botón
 **Recursos** (tecla R) enseña parques eólicos, canteras y lonjas.
 
 | Capa | Dato | Aviso |
 |---|---|---|
 | Carreteras y ferrocarril | OpenStreetMap | Es dibujo sobre los hexágonos, no el trazado exacto |
+| Estaciones (dentro de Ferrocarril) | Renfe, GTFS (AV, larga y media distancia) | Trenes que paran un miércoles laborable (2026-12-02); sin Cercanías; visibles al acercar |
+| Maravillas | Wikidata, Xunta, IGN / OAPN, BOE | Incluye las 15 fiestas de interés turístico internacional; la posición de una fiesta sin coordenadas es el núcleo del concello |
+| Sismos (apagada) | Catálogo de terremotos del IGN, desde 2000 | Magnitud 2 o más, también en mar y fuera de Galicia; la posición va a la casilla, no al punto exacto; lejos solo salen los de 2,8 o más |
+| Denominaciones de origen (apagada) | Pliegos de condiciones (DOG, AGACAL) | Se pinta por concellos: sobrestima el viñedo, sobre todo en los concellos parciales (color suave) |
 | Puertos y aeropuertos | Wikidata (puertos), OpenStreetMap (aeropuertos) | Solo posición y nombre, sin cifras de tráfico; solo puertos del Estado |
 | Recursos | Xunta, IGME, Pesca de Galicia 2025 | La capa eólica junta parques en marcha, autorizados y en obras; las canteras «activas» son de un servicio de 2015 |
 | Comercio | MITMA, 12 de marzo de 2025 | Son viajes de personas en **un solo día**, no mercancías ni una media |
@@ -73,6 +86,7 @@ No hay asesor militar: no hay datos abiertos.
 $env:PYTHONUTF8 = "1"
 uv run --with rasterio --with numpy python tools/prep_raster.py   # relieve y cobertura; por separado: ... prep_raster.py relief  /  ... prep_raster.py cover
 uv run python tools/prep_mitma.py                                 # un día de movilidad (descarga 153 MB)
+uv run --with osmium python tools/prep_osm_poi.py                # bares, hórreos, castros... de OSM (extracto de Geofabrik, 113 MB)
 uv run python -m pipeline all
 uv run python -m pipeline serve                                   # http://127.0.0.1:8765
 uv run python -m unittest discover -s tests

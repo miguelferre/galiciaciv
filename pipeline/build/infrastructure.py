@@ -23,7 +23,7 @@ from ..core.hexgrid import HexGrid
 from ..core.store import load_interim_payload, write_web
 from .placing import SITE_KM, Placer
 
-REQUIRES = ["_world", "osm_vias", "wikidata_puertos", "osm_aeropuertos", "ige_comarcas", "cities.json"]
+REQUIRES = ["_world", "osm_vias", "wikidata_puertos", "osm_aeropuertos", "ige_comarcas", "cities.json", "renfe_gtfs"]
 PRODUCES = ["infrastructure.json"]
 
 SAMPLE_RADII = 0.2  # sampling step along a line, in hex radii
@@ -31,6 +31,12 @@ ROAD_CLASSES = [{"id": "autovia", "name": "Autopistas y autovías"},
                 {"id": "via_rapida", "name": "Vías rápidas y carreteras principales"}]
 RAIL_TIERS = [{"id": "principal", "name": "Línea principal o de alta velocidad"},
               {"id": "secundaria", "name": "Otras líneas"}]
+AV_LD = "Alta velocidad y larga distancia"
+MD = "Media distancia y regional"
+# route_short_name of the Renfe GTFS (AV, LD y MD) -> group of a station's trains (D-007). A name not listed stops the
+# build, so that a new service type is classified on purpose and not by accident.
+STATION_GROUPS = {"AVE": AV_LD, "AVLO": AV_LD, "Alvia": AV_LD, "Intercity": AV_LD,
+                  "AVANT": MD, "Regional": MD, "MD": MD}
 RULES = {
     "roads": "Vías de OpenStreetMap, muestreadas y ajustadas a enlaces entre centros de hexágonos. "
              "Clase 0: autopistas y autovías (highway=motorway). Clase 1: vías rápidas y carreteras principales "
@@ -40,6 +46,14 @@ RULES = {
     "ports": "Puertos de interés general de Galicia, con su posición de Wikidata. No llevan cifras de tráfico: Puertos "
              "del Estado exige autorización previa. Todos se dibujan del mismo tamaño y se ordenan por nombre. "
              "Los puertos autonómicos no están.",
+    "stations": "Paradas de Renfe (GTFS oficial, alta velocidad, larga y media distancia; sin Cercanías) de Galicia con "
+                "al menos un tren el día de servicio indicado en vintage.stations (un miércoles laborable). `trips` cuenta los "
+                "viajes que paran ese día, uno por viaje y parada. Grupos por route_short_name: Alta velocidad y larga "
+                "distancia = AVE, AVLO, Alvia, Intercity; Media distancia y regional = AVANT, Regional y MD. En este GTFS "
+                "los trenes de ancho métrico de FEVE salen como Regional. Un nombre de servicio fuera de esa lista detiene "
+                "el builder. Quedan fuera las paradas «-Turístico» (ids 99xxx, trenes "
+                "turísticos) y las de fuera de Galicia (Portugal, León, Zamora y Asturias, marcadas a mano en renfe_gtfs). La "
+                "estación se dibuja en la casilla de tierra gallega de su posición, o en la más próxima.",
     "airports": "Los aeropuertos de Galicia (Santiago-Rosalía de Castro, A Coruña y Vigo), con su posición de OpenStreetMap. "
                 "No llevan cifras de tráfico: Aena exige autorización previa. Todos se dibujan del mismo tamaño y se "
                 "ordenan por nombre.",
@@ -258,6 +272,28 @@ def build_airports(place: Placer, doc: dict) -> list[dict]:
     return out
 
 
+def build_stations(place: Placer, doc: dict) -> list[dict]:
+    """Renfe stops with trains on the service day: Galicia only, no tourist-train stops (ids 99xxx, «-Turístico»)."""
+    out = []
+    for st in sorted(doc["stations"], key=lambda s: (s["name"], s["id"])):
+        if st["border"] is not None or st["id"].startswith("99") or st["name"].endswith("-Turístico"):
+            continue
+        groups = {AV_LD: 0, MD: 0}
+        for service, n in st["by_service"].items():
+            if service not in STATION_GROUPS:
+                raise RuntimeError(f"Renfe service {service!r} (station {st['name']}) has no group in STATION_GROUPS")
+            groups[STATION_GROUPS[service]] += n
+        if sum(groups.values()) != st["trips"] or not st["trips"]:
+            raise RuntimeError(f"station {st['name']}: trips {st['trips']} != sum of its services {groups}")
+        at = place.place(st["lon"], st["lat"])
+        if at is None:
+            print(f"    ! station without a Galician hex: {st['name']}")
+            continue
+        out.append({"id": st["id"], "name": st["name"], "lon": round(st["lon"], 5), "lat": round(st["lat"], 5),
+                    "trips": st["trips"], "groups": groups, **at})
+    return out
+
+
 # ------------------------------------------------------------------ build
 
 
@@ -266,17 +302,20 @@ def build() -> None:
     osm = load_interim_payload("osm_vias")
     ports_in = load_interim_payload("wikidata_puertos")
     air_in = load_interim_payload("osm_aeropuertos")
+    rail_in = load_interim_payload("renfe_gtfs")
     roads, dropped_roads = build_links(place, osm["data"]["ways"], road_class)
     rail, dropped_rail = build_links(place, osm["data"]["ways"], rail_class)
     rail = [r[:3] for r in rail]
     ports = build_ports(place, ports_in["data"])
     airports = build_airports(place, air_in["data"])
+    stations = build_stations(place, rail_in["data"])
 
     doc = {
         "version": 1,
         "vintage": {"roads": osm["vintage"], "rail": osm["vintage"], "ports": ports_in["vintage"],
-                    "airports": air_in["vintage"]},
-        "sources": ["osm_vias", "wikidata_puertos", "osm_aeropuertos"],
+                    "airports": air_in["vintage"],
+                    "stations": f"{rail_in['vintage']}; día de servicio {rail_in['data']['service_date']}"},
+        "sources": ["osm_vias", "wikidata_puertos", "osm_aeropuertos", "renfe_gtfs"],
         "rules": RULES,
         "road_classes": ROAD_CLASSES,
         "rail_tiers": RAIL_TIERS,
@@ -284,6 +323,7 @@ def build() -> None:
         "rail": rail,
         "ports": ports,
         "airports": airports,
+        "stations": stations,
     }
     write_web("infrastructure.json", doc)
     owner = place.owner
@@ -292,7 +332,8 @@ def build() -> None:
     n0 = sum(1 for r in roads if r[2] == 0)
     print(f"    roads: {n0} autovía + {len(roads) - n0} vía rápida links on {len(road_cells)} hexes; "
           f"rail: {len(rail)} links on {len(rail_cells)} hexes (triangles dropped: {dropped_roads} road, "
-          f"{dropped_rail} rail); {len(ports)} ports, {len(airports)} airports")
+          f"{dropped_rail} rail); {len(ports)} ports, {len(airports)} airports, "
+          f"{len(stations)} stations ({sum(s['trips'] for s in stations)} train stops on {rail_in['data']['service_date']})")
 
 
 # ------------------------------------------------------------------ check
@@ -390,6 +431,20 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         else:
             inside = sum(1 for s in doc[key] if s.get("cbsa"))
             out.append(("PASS", f"infrastructure.json {key}: {len(doc[key])} sites, {inside} in a mapped city"))
+    if "stations" in doc:
+        probs = check_sites("stations", ("trips", "lon", "lat"))
+        for st in doc["stations"]:
+            g = st.get("groups")
+            if not (isinstance(g, dict) and set(g) == {AV_LD, MD} and all(isinstance(v, int) and v >= 0 for v in g.values())
+                    and sum(g.values()) == st.get("trips")):
+                probs.append(f"{st.get('id')}: groups do not add up to trips")
+            if st.get("id", "").startswith("99") or str(st.get("name", "")).endswith("-Turístico"):
+                probs.append(f"{st.get('id')}: tourist-train stop must be left out")
+        if probs:
+            out.append(("FAIL", f"infrastructure.json stations: {len(probs)} problems, e.g. {probs[:3]}"))
+        else:
+            out.append(("PASS", f"infrastructure.json stations: {len(doc['stations'])} stations, "
+                                f"{sum(s['trips'] for s in doc['stations'])} train stops"))
     size = path.stat().st_size
     if size > 300_000:
         out.append(("WARN", f"infrastructure.json is {size / 1e3:.0f} kB (eager files should stay under ~300 kB)"))

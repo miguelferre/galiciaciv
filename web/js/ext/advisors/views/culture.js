@@ -15,6 +15,7 @@ import { caminoLens } from "../core/camino.js";
 const RULES = {
   unesco: { short: "UNESCO", color: "#e0b54c" },
   bic: { short: "BIC", color: "#c25b9a" },
+  fiesta_internacional: { short: t("Fiestas"), color: "#e8873a" },
   parque_nacional: { short: t("Parque"), color: "#6aa84f" },
 };
 const ruleColor = (id) => RULES[id]?.color || "#ccc";
@@ -44,7 +45,7 @@ export async function mount(ctx) {
   // --- headline -------------------------------------------------------------------------------------------------
   const headline = [];
   if (wonders.length) {
-    headline.push({ label: t("Maravillas"), value: int(wonders.length), sub: t("{u} UNESCO · {b} BIC · {p} parque", { u: int(ofRule("unesco")), b: int(ofRule("bic")), p: int(ofRule("parque_nacional")) }) });
+    headline.push({ label: t("Maravillas"), value: int(wonders.length), sub: t("{u} UNESCO · {b} BIC · {f} fiestas · {p} parque", { u: int(ofRule("unesco")), b: int(ofRule("bic")), f: int(ofRule("fiesta_internacional")), p: int(ofRule("parque_nacional")) }) });
   }
   if (fin(data.galicia.y_culture)) {
     headline.push({ label: t("Rendimiento Cultura ≈"), value: count3(data.galicia.y_culture), sub: t("afiliados de una rama amplia"), color: yieldDef?.color });
@@ -273,6 +274,7 @@ export async function mount(ctx) {
 /** The figure a wonder's rule gives it ("" for World Heritage, which is not ranked by any). */
 function metricText(w) {
   const m = w.metrics || {};
+  if (w.rule === "fiesta_internacional") return m.year ? t("resolución de {year}", { year: m.year }) : "";
   if (fin(m.protected_km2)) return `${dec(m.protected_km2 * 100, 1)} ha`;
   if (fin(m.area_km2)) return `${dec(m.area_km2, 1)} km²${m.declared ? ` · ${t("desde {year}", { year: m.declared })}` : ""}`;
   return "";

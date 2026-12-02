@@ -4,9 +4,11 @@ GROUPS = [
     {"id": "people", "name": "Población"},
     {"id": "prosperity", "name": "Prosperidad"},
     {"id": "work", "name": "Trabajo"},
+    {"id": "tourism", "name": "Turismo"},
     {"id": "climate", "name": "Clima"},
     {"id": "risks", "name": "Riesgos"},
     {"id": "land", "name": "Terreno"},
+    {"id": "landscape", "name": "Paisaje"},
 ]
 
 DOMAIN_NOTE = " Los colores abarcan del percentil 2 al 98 de las casillas; los valores fuera de ese rango se pintan con los colores de los extremos."
@@ -102,6 +104,127 @@ CONCELLO_LENSES = {
         "description": "Personas de 15 años o más con educación superior (nivel «Educación superior» de la tabla del IGE) entre toda la población de 15 años o más del concello (IGE, tabla 11253, a partir del Censo de 2021)." + PER_CONCELLO,
     },
 }
+
+# OSM counts (D-007): the viewer says "OSM da un mínimo de lo cartografiado, no un censo"; {OSM_DATE} is replaced by the
+# Overpass query date (osm_poi vintage) when lenses.json is built.
+OSM_NOTE = (" Los datos son de OpenStreetMap (extracto de Geofabrik del {OSM_DATE}): son un mínimo de lo cartografiado por "
+            "voluntarios, no un censo, y donde se ha cartografiado menos salen menos.")
+
+# D-007. Tourism lenses: id -> metadata; values per concello come from lenses.concello_metrics.
+TOURISM_LENSES = {
+    "plazas_1000": {
+        "group": "tourism", "name": "Plazas turísticas", "icon": "l-home", "emoji": "🛏️",
+        "unit": "plazas de alojamiento por 1 000 habitantes", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "ige_turismo",
+        "ramp": ["#1a1030", "#42246b", "#7a3a8f", "#c25a8a", "#f09a6a", "#ffe29a"],
+        "description": "Plazas de alojamiento turístico regulado del concello en 2026 (IGE, tabla 1826, de la "
+        "Axencia de Turismo de Galicia: hoteles, pensiones, albergues, turismo rural, campamentos, apartamentos y "
+        "viviendas turísticas o de uso turístico) por cada 1 000 habitantes del padrón de 2025. Un concello pequeño "
+        "con un camping o un hotel grande sale muy alto; no mide cuántos turistas llegan." + PER_CONCELLO,
+    },
+    "turistas_hab": {
+        "group": "tourism", "name": "Turistas extranjeros", "icon": "l-commute", "emoji": "🧳",
+        "unit": "turistas extranjeros en 2025 por habitante", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "ine_tmov",
+        "ramp": ["#0d1f33", "#1b4a6e", "#2f8a9a", "#7fc9a0", "#e6e07a", "#fff6c8"],
+        "description": "Turistas residentes fuera de España (viajes con pernoctación) que recibió el concello en 2025, "
+        "entre su población del padrón de 2025 (INE, medición del turismo receptor a partir de teléfonos móviles, "
+        "tabla 52048). No incluye a los turistas que residen en España. Es estadística "
+        "experimental: cuenta turistas, no pernoctaciones, así que un turista de una noche y uno de una semana "
+        "cuentan igual. Algunos concellos tienen menos de 12 meses con dato (se suman los meses publicados) y "
+        "salen más bajos; los concellos sin dato quedan en blanco." + PER_CONCELLO,
+    },
+    "turistas_int_hab": {
+        "group": "tourism", "name": "Turistas de otras provincias", "icon": "l-commute", "emoji": "🚗",
+        "unit": "turistas de otras provincias en 2025 por habitante", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "ine_tmov_interno",
+        "ramp": ["#1f1030", "#4a2470", "#8a3a8f", "#d0587a", "#f5976a", "#ffe6a0"],
+        "description": "Turistas residentes en España que viven en otra provincia (viajes con pernoctación) y que recibió "
+        "el concello en 2025, entre su población del padrón de 2025 (INE, turismo interno interprovincial a partir de "
+        "teléfonos móviles, tabla 53465). No incluye a quien viaja dentro de su propia provincia (por ejemplo, un "
+        "coruñés que va a Santiago), así que los concellos de una provincia con mucho turismo propio salen por debajo "
+        "de lo real. Es estadística experimental: cuenta turistas, no pernoctaciones, así que un turista de una noche "
+        "y uno de una semana cuentan igual. Algunos concellos tienen menos de 12 meses con dato (se suman los meses "
+        "publicados) y salen más bajos; los concellos sin dato quedan en blanco." + PER_CONCELLO,
+    },
+    "turistas_total_hab": {
+        "group": "tourism", "name": "Turistas al año", "icon": "l-commute", "emoji": "🧭",
+        "unit": "turistas extranjeros y de otras provincias en 2025 por habitante", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "ine_tmov",
+        "ramp": ["#0d1f33", "#1b4a6e", "#6a4a9a", "#c25a8a", "#f5976a", "#fff0b8"],
+        "description": "Suma de los turistas residentes fuera de España (INE, tabla 52048) y de los turistas de otras "
+        "provincias españolas (INE, tabla 53465) que recibió el concello en 2025, entre su población del padrón de "
+        "2025. Ambas son estadísticas experimentales de teléfonos móviles: cuentan turistas, no pernoctaciones. No "
+        "incluye a quien viaja dentro de su propia provincia. Queda en blanco el concello al que le falta alguna de "
+        "las dos cifras." + PER_CONCELLO,
+    },
+}
+
+# D-007. Landscape lenses from osm_poi: id -> metadata. The count key and the divisor live in lenses.POI_LENSES.
+LANDSCAPE_LENSES = {
+    "bares_1000": {
+        "group": "landscape", "name": "Bares y cafeterías", "icon": "l-amenities", "emoji": "☕",
+        "unit": "bares, pubs y cafeterías por 1 000 habitantes", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi",
+        "ramp": ["#1d1208", "#4a2a12", "#8a4a1c", "#c8782a", "#f0b04a", "#fff0b8"],
+        "description": "Bares, pubs y cafeterías (amenity=bar, pub o cafe) del concello por cada 1 000 habitantes "
+        "del padrón de 2025." + OSM_NOTE + PER_CONCELLO,
+    },
+    "iglesias_km2": {
+        "group": "landscape", "name": "Iglesias y capillas", "icon": "l-faith", "emoji": "⛪",
+        "unit": "lugares de culto por km²", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi",
+        "ramp": ["#14102a", "#2e2457", "#5a4a8f", "#8f7ab8", "#c4b0dc", "#f2eafa"],
+        "description": "Lugares de culto (amenity=place_of_worship, cristianos o sin religión indicada: iglesias, "
+        "capillas, ermitas) por km² de concello (superficie de los límites del IGN)." + OSM_NOTE + PER_CONCELLO,
+    },
+    "horreos_km2": {
+        "group": "landscape", "name": "Hórreos", "icon": "l-farmland", "emoji": "🌽",
+        "unit": "hórreos por km²", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi",
+        "ramp": ["#1a1405", "#4a3a0c", "#8a6a14", "#c8a02a", "#ecd060", "#fff8c0"],
+        "description": "Hórreos (man_made, building o historic = granary, o con «hórreo» en el nombre) por km² de "
+        "concello (superficie de los límites del IGN)." + OSM_NOTE + PER_CONCELLO,
+    },
+    "cruceiros_km2": {
+        "group": "landscape", "name": "Cruceiros", "icon": "l-faith-tradition", "emoji": "✝️",
+        "unit": "cruceiros por km²", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi",
+        "ramp": ["#101418", "#2a343c", "#4a5a66", "#7a8f9a", "#b4c4cc", "#eef4f6"],
+        "description": "Cruceiros (historic=wayside_cross, o cruces con «cruceiro» en el nombre) por km² de "
+        "concello (superficie de los límites del IGN)." + OSM_NOTE + PER_CONCELLO,
+    },
+    "castros_km2": {
+        "group": "landscape", "name": "Castros", "icon": "l-age", "emoji": "🏛️",
+        "unit": "castros por km²", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi",
+        "ramp": ["#1a0f0a", "#4a2a1a", "#8a4a2a", "#c47a4a", "#e8b08a", "#fbe8d8"],
+        "description": "Castros y otros recintos fortificados prehistóricos (historic=archaeological_site de tipo "
+        "fortificación o castro, o con «castro» en el nombre) por km² de concello (superficie de los límites del "
+        "IGN). Muchos castros gallegos no están cartografiados en OSM." + OSM_NOTE + PER_CONCELLO,
+    },
+    "molinos_km2": {
+        "group": "landscape", "name": "Molinos de agua", "icon": "l-farmland", "emoji": "⚙️",
+        "unit": "molinos de agua por km²", "format": "float", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi",
+        "ramp": ["#0a1a22", "#14404f", "#1f6f7a", "#3aa0a0", "#8fd0c0", "#e6f8ee"],
+        "description": "Molinos de agua (man_made o historic = watermill, o edificios con «muíño» en el nombre) por "
+        "km² de concello (superficie de los límites del IGN)." + OSM_NOTE + PER_CONCELLO,
+    },
+    "super_gallegos": {
+        "group": "landscape", "name": "Supermercados gallegos", "icon": "l-amenities", "emoji": "🛒",
+        "unit": "parte de los supermercados de marca gallega", "format": "pct", "scale": "linear",
+        "higher_is": "neutral", "source": "osm_poi", "sparse": True,
+        "ramp": ["#2a1030", "#5a2a6e", "#8a4a9a", "#5a8fb8", "#4ab8a0", "#d8f5b0"],
+        "description": "De los supermercados de OpenStreetMap del concello con una marca clasificada (gallegas: Gadis, "
+        "Froiz, Vegalsa, Claudio y Cash Record; de fuera: Mercadona, Lidl, Dia, Carrefour, Alcampo, Aldi, Eroski, "
+        "Supercor e Hipercor; Eroski es vasca aunque en Galicia la opere Vegalsa-Eroski), la parte que es de marca gallega. Quedan en blanco los concellos con menos de 3 "
+        "supermercados de esas marcas. La clasificación de marcas es nuestra: no consta una fuente por marca "
+        "(parcial)." + OSM_NOTE + PER_CONCELLO,
+    },
+}
+CONCELLO_LENSES.update(TOURISM_LENSES)
+CONCELLO_LENSES.update(LANDSCAPE_LENSES)
 
 CLIMATE_LENSES = {
     "temp": {

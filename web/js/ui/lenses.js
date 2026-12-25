@@ -52,6 +52,14 @@ export function lensValueAt(lens, t) {
   return d0 + t * (d1 - d0);
 }
 
+// One glyph per lens. lenses.json repeats some (an hourglass for temperature and castros, a car for every tourism lens).
+export const LENS_ICON = {
+  gdp_pc: "y-gold", renta_pc: "l-euro", plazas_1000: "l-bed", turistas_hab: "l-plane", turistas_total_hab: "g-tourism",
+  bares_1000: "l-cup", iglesias_km2: "l-church", horreos_km2: "l-horreo", cruceiros_km2: "l-cruceiro", castros_km2: "l-castro",
+  molinos_km2: "l-mill", super_gallegos: "l-basket", temp: "l-thermo", precip: "l-rain", elevation: "g-land", industry_share: "i-manufacturing",
+  agro_share: "y-food",
+};
+
 const TERRAIN = { id: null, icon: "terrain", emoji: "🗺️", name: t("Terreno") };
 const RECENT_KEY = "galiciaciv.recentLenses";
 const DEFAULT_RECENT = ["density", "renta_pc", "incendios"];

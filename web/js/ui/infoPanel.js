@@ -1,6 +1,7 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
 import { compact, dollars, esc, int, money, pct, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
+import { hasIcon } from "../icons.js";
 import { t } from "../i18n.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
@@ -46,7 +47,7 @@ export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
 export function amenities(o, n) {
   return `
     ${statRow("unemployment", "😐", t("Parados por habitante"), o.unemployment, n.unemployment, (x) => pct(x), false)}
-    ${statRow("l-income", "💶", t("Renta neta media por persona (2024)"), o.median_income, n.median_income, dollars, true)}
+    ${statRow("l-euro", "💶", t("Renta neta media por persona (2024)"), o.median_income, n.median_income, dollars, true)}
     ${statRow("l-home", "🏠", t("Valor mediano de la vivienda"), o.home_value, n.home_value, dollars, null)}
     ${statRow("l-homeownership", "🔑", t("Alquiler bruto mediano / mes"), o.median_rent, n.median_rent, dollars, false)}
     ${statRow(null, "⚖️", t("Alquiler ÷ renta"), o.rent_burden, n.rent_burden, (x) => pct(x), false)}`;
@@ -71,7 +72,7 @@ export function industries(o, nation, limit = 0) {
       const tip = t("El peso en el empleo es {v} veces el de Galicia", { v: lq.toFixed(1).replace(".", ",") });
       const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${lq.toFixed(1).replace(".", ",")}</span>`
         : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${lq.toFixed(1).replace(".", ",")}</span>` : "";
-      return `<div class="ind"><span aria-hidden="true">${icon(`i-${k}`, DISTRICT_ICON[k] || "•")}</span>
+      return `<div class="ind"><span aria-hidden="true">${icon(hasIcon(`s-${k}`) ? `s-${k}` : `i-${k}`, DISTRICT_ICON[k] || "•")}</span>
         <span>${esc(nation.industries?.[k] || k)}${badge}</span><span class="n">${compact(v)} · ${pct(share, 0)}</span>
         <div class="bar"><i style="width:${(share / maxShare) * 100}%;background:${lq >= 1.3 ? "#9fd76a" : "#c9a45c"}"></i></div></div>`;
     })
@@ -94,7 +95,7 @@ export function growthSpan(o, n = null) {
   const us = Number.isFinite(n?.growth) ? ` (${t("Galicia {v}", { v: p(n.growth) })})` : "";
   const tip = t("Variación de la población {period}, padrón / INE: {v}", { period, v: p(o.growth) }) + us;
   const cls = o.growth >= 0 ? "good" : "bad";
-  return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${Math.abs(o.growth * 100).toFixed(1).replace(".", ",")} %${
+  return `<span class="sep"> · </span><span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${Math.abs(o.growth * 100).toFixed(1).replace(".", ",")} %${
     yrs ? ` <span class="since">${t("desde {year}", { year: yrs[0] })}</span>` : ""}</span>`;
 }
 

@@ -4,7 +4,7 @@ import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
 import { showCellTooltip, showCityTooltip, showHtmlTooltip, hideTooltip } from "./ui/tooltip.js";
-import { initLensDock, formatLensValue, lensValueAt } from "./ui/lenses.js";
+import { LENS_ICON, initLensDock, formatLensValue, lensValueAt } from "./ui/lenses.js";
 import { openCityPanel, closeCityPanel } from "./ui/cityPanel.js";
 import { openStatePanel } from "./ui/statePanel.js";
 import { installSheetSwipe } from "./ui/infoPanel.js";
@@ -44,6 +44,7 @@ const snapshotModule = import("./render/snapshot.js").catch(() => null);
 
 const PANEL_W = 394; // city panel width + margins (css #city-panel)
 const TOPBAR_H = 40;
+const TOPBAR_H_PHONE = 80; // two rows (css/style.css --topbar-h)
 const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the viewport, so short pans are a blit
 const PAN_LEAD = 0.6; // a pan that runs off the cache re-renders it shifted this share of the margin ahead
 const DOUBLE_MS = 260;
@@ -63,6 +64,7 @@ async function main() {
     resourceFilter: null, // {types?: Set<typeId>, minValue?: number}
   };
   const states = Array.isArray(statesData) ? statesData : null;
+  for (const l of lensFile.lenses) l.icon = LENS_ICON[l.id] || l.icon;
   const lensById = new Map(lensFile.lenses.map((l) => [l.id, l]));
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const overlays = []; // app.registerOverlay(), sorted by z
@@ -145,12 +147,24 @@ async function main() {
     const hitsOut = {};
     drawStatic(cctx, vp, w, {
       lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
-      layers: staticLayers, app,
+      layers: staticLayers, app, avoid: plateBoxes(),
     });
     cache.hits = { resources: hitsOut.resources || [] };
     cache.vp = vp;
     cache.key = cacheKey();
     record(perf.static, performance.now() - t0);
+  }
+
+  // Where the city plates land at this camera, in km, so the comarca names keep clear of them. drawBanners() decides
+  // which cities show; a 1 px canvas takes its (cached) sprites.
+  let plateCtx = null;
+  function plateBoxes(at = cam) {
+    plateCtx ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    plateCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return drawBanners(plateCtx, at, w, { ...state, hoverCell: -1 }, nation.yields, nation).map((h) => {
+      const [x0, y0] = at.toWorld(h.x, h.y), [x1, y1] = at.toWorld(h.x + h.w, h.y + h.h);
+      return { x0, y0, x1, y1, state: w.raw.owner[h.city.cell], name: h.city.name };
+    });
   }
 
   // --- sprite warm-up ----------------------------------------------------------------------------------------
@@ -313,9 +327,7 @@ async function main() {
     if (!Number.isFinite(x0)) return { x0: HOME_M, y0: HOME_M, x1: world.width - HOME_M, y1: world.height - HOME_M };
     return { x0: x0 - g.R, y0: y0 - g.R, x1: x1 + g.R, y1: y1 + g.R };
   })();
-  // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
-  const PORTRAIT_ZOOM = 1.3; // the country fills the width (the east and west edges crop a little; banners stay on screen)
   // The scale that frames the whole land in the visible area (URL zoom levels are relative to it).
   const fitIn = (a, padFrac = 0.1) => {
     const padX = Math.min(HOME_PAD_X, (a.x1 - a.x0) * padFrac);
@@ -331,11 +343,22 @@ async function main() {
     const docked = d.open ? fitIn(visibleArea(false, d), 0.08) * 0.9 : Infinity;
     cam.minScale = Math.min(base, docked);
   }
-  // Centre and scale of the home view.
+  // What the home view can use: the visible area minus the lens dock and the credits, and minus the advisors list
+  // (a column on the left; on phones, a card above the dock). Constants, not measurements: the home view is framed
+  // before those panels exist. fitScale() does not use it, so the zoom in shared links means the same as always.
+  function homeArea() {
+    const a = visibleArea(false, false);
+    if (isPortraitPhone()) return { ...a, y1: Math.max(a.y0 + 200, cam.h - 226) };
+    if (isMobile() || cam.h < 520) return a;
+    return { ...a, x0: a.x0 + (cam.w >= 1100 ? 248 : 56), y1: a.y1 - 84 };
+  }
+  // Centre and scale of the home view: all of Galicia in the free part of the screen.
   function homeView() {
     const fs = fitScale();
-    const s = isPortraitPhone() ? fs * PORTRAIT_ZOOM : fs;
-    const a = visibleArea(false, false);
+    const a = homeArea();
+    const s = isPortraitPhone()
+      ? Math.min((a.x1 - a.x0 - 16) / (landBox.x1 - landBox.x0), (a.y1 - a.y0 - 32) / (landBox.y1 - landBox.y0))
+      : Math.min(fs, fitIn(a));
     const cx = (landBox.x0 + landBox.x1) / 2, cy = (landBox.y0 + landBox.y1) / 2;
     // Put the land's centre in the middle of the visible area, not of the whole canvas.
     return { x: cx - ((a.x0 + a.x1) / 2 - cam.w / 2) / s, y: cy - ((a.y0 + a.y1) / 2 - cam.h / 2) / s, s, fs };
@@ -425,7 +448,7 @@ async function main() {
     const d = docks === true ? dockState() : docks || NO_DOCKS;
     if (isMobile()) {
       const sheet = panelOpen || d.open;
-      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
+      return { x0: 0, y0: TOPBAR_H_PHONE, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
     }
     const dl = d.l, dr = d.r;
     const x1 = cam.w - dr - (panelOpen && cam.w > 760 ? PANEL_W : 0);
@@ -743,6 +766,11 @@ async function main() {
     };
     snap.x = inside(cx, fw, world.width);
     snap.y = inside(cy - 14 / snap.scale, fh, world.height); // nudged up: banners stand above their cities
+    // The view holds all of Galicia and so can the image: centre it on the land, not on the free part of the screen.
+    if (vw >= landBox.x1 - landBox.x0 && vh >= landBox.y1 - landBox.y0 && fh >= landBox.y1 - landBox.y0) {
+      snap.x = (landBox.x0 + landBox.x1) / 2;
+      snap.y = (landBox.y0 + landBox.y1) / 2;
+    }
     const shot = { ...state, hoverCell: -1 };
     const c = target.getContext("2d");
     c.fillStyle = OCEAN_BG;
@@ -751,13 +779,13 @@ async function main() {
     const s = snap.scale;
     if (typeof snapshot?.renderToCanvas === "function") {
       snapshot.renderToCanvas(target, snap, w, shot, nation, {
-        banners: false, dpr: k, scale: s, x: snap.x, y: snap.y, app, overlays: overlays.filter((o) => o.snapshot && (o.z ?? 0) < 100),
+        banners: false, dpr: k, scale: s, x: snap.x, y: snap.y, app, avoid: plateBoxes(snap), overlays: overlays.filter((o) => o.snapshot && (o.z ?? 0) < 100),
         staticLayers: staticLayers.filter((l) => l.snapshot !== false),
       });
     } else {
       const v = snap.view();
       drawStatic(c, { x0: v.x0, y0: v.y0, x1: v.x1, y1: v.y1, s, dpr: k, cssW, cssH }, w, {
-        lens: state.lens, showResources: state.showResources, layers: staticLayers.filter((l) => l.snapshot !== false), app, snapshot: true,
+        lens: state.lens, showResources: state.showResources, layers: staticLayers.filter((l) => l.snapshot !== false), app, snapshot: true, avoid: plateBoxes(snap),
       });
       c.setTransform(k * s, 0, 0, k * s, k * (cssW / 2 - snap.x * s), k * (cssH / 2 - snap.y * s));
       drawOverlay(c, snap, w, shot, 0);

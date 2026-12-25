@@ -84,7 +84,7 @@ const industryLabel = (nation, k, gdp = false) => {
   const full = (gdp ? nation.gdp_industries?.[k] : null) || nation.industries?.[k] || (k === "government" ? t("Administración pública") : k);
   return { label: full.replace(/\s*\(.*\)\s*$/, ""), full };
 };
-const industryIcon = (k) => (hasIcon(`i-${k}`) ? `i-${k}` : k === "government" && hasIcon("i-public_admin") ? "i-public_admin" : null);
+const industryIcon = (k) => (hasIcon(`s-${k}`) ? `s-${k}` : hasIcon(`i-${k}`) ? `i-${k}` : k === "government" && hasIcon("i-public_admin") ? "i-public_admin" : null);
 
 // Areas the leaderboards rank: comarcas (index into states.json = world.json states) and cities.
 function areas(states, cities) {

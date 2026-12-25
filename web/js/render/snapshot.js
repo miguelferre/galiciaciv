@@ -19,6 +19,7 @@ import { drawHighlight, drawOverlays } from "./overlays.js";
  *   overlays = []     registered overlays (app.registerOverlay) to include, e.g. those marked {snapshot: true}
  *   staticLayers = [] registered static layers (app.registerStaticLayer) to draw inside the static map, e.g.
  *                     app.staticLayers().filter((l) => l.snapshot !== false); they see o.snapshot = true
+ *   avoid             city plates the comarca names keep clear of (see drawStatic)
  *   app               passed to the overlays' draw(ctx, cam, app) and the layers' o.app; its data also feeds the
  *                     highlight rings
  * Returns the temporary camera and the banner hit boxes (in target css px).
@@ -47,7 +48,7 @@ export function renderToCanvas(target, cam, w, state, nation, opts = {}) {
   const app = opts.app ?? null;
   drawStatic(ctx, vp, w, {
     lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
-    layers: opts.staticLayers || [], app, snapshot: true,
+    layers: opts.staticLayers || [], app, snapshot: true, avoid: opts.avoid,
   });
 
   const s = tmp.scale;

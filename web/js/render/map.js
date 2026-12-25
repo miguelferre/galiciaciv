@@ -10,8 +10,9 @@
 // and water.js (ocean texture, foam, lakes, rivers). This file orders the layers and draws the map furniture
 // (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
+import { hash01 } from "../hex.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
-import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
+import { FOREIGN, LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
@@ -80,8 +81,9 @@ function layerOpts(ctx, vp, w, opts, extra) {
  *   showResources   draw resource icons
  *   resourceFilter  {types?: Set<typeId>, minValue?: number} | null: only matching resources are drawn
  *   selectedCity    the selected city (passed to the city art as `selected`)
- *   edgeFog = true  sea mist beyond the world's edges
+ *   edgeFog = true  fog of war towards the world's edges and beyond them
  *   labels = true   the big state names
+ *   avoid           optional [{x0, y0, x1, y1, state, name}] in km: city plates the state names keep clear of
  *   hits            optional object; gets hits.resources = [{item, x, y, r}] (x, y in km, r in css px)
  *   timings         optional {section: ms} for profiling (registered layers time as "layer:<id>")
  *   layers          registered static layers ({id, z, draw(ctx, vp, w, o), visible?, minRpx?, maxRpx?}, see
@@ -205,9 +207,9 @@ export function drawStatic(ctx, vp, w, opts) {
   drawCityTiles(ctx, w, Rpx, s, lod, opts.selectedCity || null, vp);
   lap("cities");
 
-  // 7. Sea mist around the edges of the known world.
+  // 7. Fog of war around the edges of the known world.
   upTo(Z.FOG);
-  if (opts.edgeFog !== false) drawEdgeFog(ctx, vp, W, H);
+  if (opts.edgeFog !== false) drawEdgeFog(ctx, vp, w, cells);
   lap("fog");
 
   // 8. Screen-space bits: resources, then the big state names.
@@ -218,7 +220,7 @@ export function drawStatic(ctx, vp, w, opts) {
   lap("resources");
   upTo(Z.LABELS);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (opts.labels !== false) drawStateLabels(ctx, vp, w, Rpx);
+  if (opts.labels !== false) drawStateLabels(ctx, vp, w, Rpx, opts.avoid);
   lap("labels");
   upTo(Infinity);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -294,31 +296,64 @@ export function warmSprites(ctx, vp, w, opts = {}) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-function drawEdgeFog(ctx, vp, W, H) {
-  // At most 6 % of the map's short side: the US value (260 km) covered the whole of Galicia and dimmed terrain,
-  // lenses and map layers.
-  const band = Math.min(260, 0.06 * Math.min(W, H));
-  const v = vp;
-  if (v.x0 > band && v.y0 > band && v.x1 < W - band && v.y1 < H - band) return;
-  // Beyond the map: misty deep ocean (not grey), so tall/portrait screens read as open sea.
-  const fog = (a) => `rgba(24,48,74,${a})`;
-  // Outside the rectangle: solid sea mist.
-  ctx.fillStyle = fog(0.92);
-  const big = 1e5;
-  ctx.fillRect(-big, -big, 2 * big + W, big); ctx.fillRect(-big, H, 2 * big + W, big);
-  ctx.fillRect(-big, 0, big, H); ctx.fillRect(W, 0, big, H);
-  // Soft gradient bands along each edge.
-  const edge = (x0, y0, x1, y1, rx, ry, rw, rh) => {
-    const g = ctx.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, fog(0.92)); g.addColorStop(0.3, fog(0.3)); g.addColorStop(1, fog(0));
-    ctx.fillStyle = g;
-    ctx.fillRect(rx, ry, rw, rh);
-  };
-  edge(0, 0, 0, band, 0, 0, W, band);
-  edge(0, H, 0, H - band, 0, H - band, W, band);
-  edge(0, 0, band, 0, 0, 0, band, H);
-  edge(W, 0, W - band, 0, W - band, 0, band, H);
-  // No cloud puffs: soft radial blobs read as a rendering glitch; the flat mist bands read as open sea.
+const isAbroad = (grid, owner, i) => {
+  for (let d = 0; d < 6; d++) { const j = grid.neighbour(i, d); if (j >= 0 && owner[j] >= 0) return false; }
+  return true;
+};
+// The world ends in fog of war: towards the edge of the data the hexes go under one by one (the ragged front comes from a
+// fixed hash), and beyond it there is only the dark. Galicia's own hexes are never covered.
+const FOG_RGB = "13,31,50";
+const FOG_KM = 21; // the data reaches 25 km past Galicia
+const FOG_STEPS = 10;
+function drawEdgeFog(ctx, vp, w, cells) {
+  const { grid } = w, owner = w.raw.owner;
+  const W = w.raw.width, H = w.raw.height;
+  const far = FOG_KM * 1.25;
+  ctx.fillStyle = `rgb(${FOG_RGB})`;
+  const big = 1e5, o = grid.R * 0.5; // the outermost hexes stick out of the rectangle by up to half a hex
+  ctx.fillRect(-big, -big, 2 * big + W, big + o); ctx.fillRect(-big, H - o, 2 * big + W, big);
+  ctx.fillRect(-big, 0, big + o, H); ctx.fillRect(W - o, 0, big, H);
+  // Beyond the data, a faint lattice of big hexes: unexplored map, not an empty screen.
+  if (vp.x0 < 0 || vp.y0 < 0 || vp.x1 > W || vp.y1 > H) {
+    const r = 7, dx = Math.sqrt(3) * r, dy = 1.5 * r, pts = [30, 90, 150, 210].map((g) => [r * Math.cos((g * Math.PI) / 180), r * Math.sin((g * Math.PI) / 180)]);
+    ctx.beginPath();
+    for (let row = Math.floor(vp.y0 / dy) - 1; row * dy < vp.y1 + r; row++) {
+      for (let col = Math.floor(vp.x0 / dx) - 1; col * dx < vp.x1 + dx; col++) {
+        const x = (col + (row & 1) / 2) * dx, y = row * dy;
+        if (x > r && y > r && x < W - r && y < H - r) continue;
+        pts.forEach(([px, py], k) => ctx[k ? "lineTo" : "moveTo"](x + px, y + py));
+      }
+    }
+    ctx.strokeStyle = "rgba(150,180,205,.09)";
+    ctx.lineWidth = 1 / vp.s;
+    ctx.stroke();
+  }
+  const levels = Array.from({ length: FOG_STEPS + 1 }, () => []);
+  for (const i of cells) {
+    if (owner[i] >= 0) continue;
+    const x = grid.cx(i), y = grid.cy(i);
+    const d = Math.min(x, y, W - x, H - y);
+    const abroad = owner[i] === FOREIGN || (w.water[i] > 2 && isAbroad(grid, owner, i));
+    if (d > far && !abroad) continue;
+    const jitter = (hash01(i, 31) - 0.5) * FOG_KM * 0.42;
+    const a = 1 - smoothstep(FOG_KM * 0.12, FOG_KM, d + jitter);
+    const k = Math.max(abroad ? 4 : 0, Math.round(a * FOG_STEPS)); // a veil over the neighbours' rivers and lakes too
+    if (k > 0) levels[k].push(i);
+  }
+  const grow = 1 + 0.35 / (grid.R * vp.s);
+  const K = grid.corners.map(([x, y]) => [x * grow, y * grow]);
+  levels.forEach((list, k) => {
+    if (!list.length) return;
+    ctx.beginPath();
+    for (const i of list) {
+      const x = grid.cx(i), y = grid.cy(i);
+      ctx.moveTo(x + K[0][0], y + K[0][1]);
+      for (let c = 1; c < 6; c++) ctx.lineTo(x + K[c][0], y + K[c][1]);
+      ctx.closePath();
+    }
+    ctx.fillStyle = `rgba(${FOG_RGB},${k / FOG_STEPS})`;
+    ctx.fill();
+  });
 }
 
 
@@ -358,7 +393,7 @@ export function hexPath(ctx, grid, i, f = 1) {
 
 export const RESOURCE_MIN_RPX = 11; // below this only each state's headline sites show (overview mode)
 const RESOURCE_OVERVIEW_MIN_RPX = 2.5; // nothing at all below this
-const RESOURCE_OVERVIEW_PER_STATE = 2;
+const RESOURCE_OVERVIEW_PER_STATE = 1;
 // Slots inside a hex (in R units) for 1, 2 and 3 icons; city cells push them off the skyline.
 const RES_SLOTS = {
   free: [[[0, 0.08]], [[-0.36, 0.12], [0.36, 0.12]], [[-0.4, 0.22], [0.4, 0.22], [0, -0.34]]],
@@ -564,7 +599,7 @@ function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
 
 export function stateLabelAlpha(lbl, s) {
   const px = lbl.size * s;
-  return smoothstep(8, 13, px) * (1 - smoothstep(13, 22, geoPx(s)));
+  return smoothstep(8, 10.5, px) * (1 - smoothstep(13, 22, geoPx(s)));
 }
 
 // Cells per state (for sizing postal-code labels of small states). Cached on w.
@@ -577,7 +612,7 @@ function stateCells(w) {
   return w._stateCells;
 }
 
-function drawStateLabels(ctx, vp, w, Rpx) {
+function drawStateLabels(ctx, vp, w, Rpx, avoid = null) {
   const { s } = vp;
   const spaced = "letterSpacing" in ctx;
   const cells = stateCells(w);
@@ -587,7 +622,12 @@ function drawStateLabels(ctx, vp, w, Rpx) {
   // Biggest labels first; a label that would collide with one already placed is dropped.
   const order = [...w.stateLabels].sort((a, b) => b.size - a.size);
   const placed = [];
+  const plates = (avoid || []).map((p) => [(p.x0 - vp.x0) * s, (p.y0 - vp.y0) * s, (p.x1 - vp.x0) * s, (p.y1 - vp.y0) * s]);
+  const hitsPlate = (b) => plates.some((p) => b[0] < p[2] + 2 && p[0] - 2 < b[2] && b[1] < p[3] + 3 && p[1] - 1 < b[3]);
+  // A comarca whose main town already shows its plate with the same name does not need it twice.
+  const said = new Set((avoid || []).filter((p) => w.raw.states[p.state]?.name === p.name).map((p) => p.state));
   for (const lbl of order) {
+    if (said.has(lbl.state)) continue;
     let a = stateLabelAlpha(lbl, s);
     if (a < 0.02) continue;
     let px = Math.min(lbl.size * s, 110);
@@ -599,12 +639,17 @@ function drawStateLabels(ctx, vp, w, Rpx) {
       if (px < 9) continue;
       a = Math.min(a, smoothstep(9, 11, px));
     }
-    const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
+    const sx = (lbl.x - vp.x0) * s;
+    let sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
     // Axis-aligned box of the rotated text (approximate width from the em estimate).
     const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
     const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
     const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
+    // Under a city plate: a small step up or down clears it, or the name waits for more zoom.
+    const step = [0, 0.6, -0.6, 1.1, -1.1].find((k) => !hitsPlate([sx - bw, sy + k * px - bh, sx + bw, sy + k * px + bh]));
+    if (step == null) continue;
+    sy += step * px;
     const box = [sx - bw, sy - bh, sx + bw, sy + bh];
     if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
     placed.push(box);
@@ -612,9 +657,9 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
     ctx.font = `${abbr ? "bold " : ""}${px.toFixed(1)}px ${LABEL_FONT}`;
-    ctx.lineWidth = Math.max(abbr ? 2.5 : 1.5, px * 0.07);
-    ctx.strokeStyle = `rgba(25,18,10,${(abbr ? 0.6 : 0.45) * a})`;
-    ctx.fillStyle = `rgba(255,246,222,${(abbr ? 0.8 : 0.72) * a})`;
+    ctx.lineWidth = Math.max(2.5, px * 0.14);
+    ctx.strokeStyle = `rgba(18,16,12,${0.62 * a})`;
+    ctx.fillStyle = `rgba(255,247,226,${0.94 * a})`;
     const gap = px * (abbr ? 0.12 : LABEL_SPACING);
     if (spaced) {
       ctx.letterSpacing = `${gap.toFixed(1)}px`;

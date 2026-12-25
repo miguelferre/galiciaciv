@@ -930,6 +930,172 @@ const RAW = {
       S('M8.4 12C4.4 11.6 2 8.4 2.6 3.6', 1.6),
     ],
   },
+  // ---- Galicia: lenses, layers and groups drawn for this map (they replace emoji and repeated glyphs)
+  'g-climate': {
+    bg: '#2a5a7a',
+    paths: [
+      T(circle(16.4, 7.2, 3.6)), TS('M16.4 1v1.4M22.6 7.2h-1.4M20.8 2.8l-1 1M12 2.8l1 1', 1.6),
+      F('M6.4 20.6a4.4 4.4 0 0 1-.6-8.8A6 6 0 0 1 17.2 10.8a4.7 4.7 0 0 1 .8 9.8Z'),
+    ],
+  },
+  'g-work': {
+    bg: '#5a4a2a',
+    paths: [
+      S('M8.6 7.4V4.2h6.8v3.2', 2),
+      F('M1.8 7h20.4v5.6H1.8Z'), F('M2.8 13.8h18.4v6.8H2.8Z'),
+      T(rrect(10.2, 11.2, 3.6, 4.2, 0.6)), D(rrect(10.2, 11.2, 3.6, 4.2, 0.6), 1.1),
+    ],
+  },
+  'l-thermo': {
+    bg: '#8a3a2a',
+    paths: [
+      S('M8.4 13.4V4.8a2.8 2.8 0 0 1 5.6 0v8.6a5 5 0 1 1-5.6 0Z', 1.8),
+      F(circle(11.2, 17.4, 2.8)), S('M11.2 16V8.6', 2),
+      TS('M17.4 4.6h3.6M17.4 8.4h2.4M17.4 12.2h3.6', 1.6),
+    ],
+  },
+  'l-rain': {
+    bg: '#2a5a7a',
+    paths: [
+      F('M6.4 14.4a4.4 4.4 0 0 1-.6-8.8A6 6 0 0 1 17.2 4.6a4.7 4.7 0 0 1 .8 9.8Z'),
+      TS('M8 17.2l-1.4 4M12.6 17.2l-1.4 4M17.2 17.2l-1.4 4', 2.2),
+    ],
+  },
+  'l-sun': {
+    bg: '#8a6a14',
+    paths: [
+      F(circle(12, 12, 4.8)),
+      TS('M12 1.6v3M12 19.4v3M1.6 12h3M19.4 12h3M4.6 4.6l2.2 2.2M17.2 17.2l2.2 2.2M19.4 4.6l-2.2 2.2M6.8 17.2l-2.2 2.2', 2.2),
+    ],
+  },
+  'l-humidity': { bg: '#1f5a80', paths: [F(DROP), D('M8.2 15.2a4 4 0 0 0 3.2 3.8', 1.6)] },
+  'l-fire': {
+    bg: '#8a3a1c',
+    paths: [F(FLAME), D('M12.1 12.6c-1.8 1.7-2.5 3-2.5 4.2a2.5 2.5 0 0 0 5 0c0-1.2-.9-2.5-2.5-4.2Z', 1.3)],
+  },
+  'l-fire-year': {
+    bg: '#8a3a1c',
+    paths: [
+      F(rrect(2.6, 4.2, 18.8, 17.4, 2.2) + rrect(4.8, 9.2, 14.4, 10.2, 0.8)),
+      S('M7.6 1.8v4M16.4 1.8v4', 2.2),
+      F('M12.3 9.9c.2 1.8 2.8 2.9 2.8 5.3a3.1 3.1 0 0 1-6.2 0c0-1.6.8-2.6 1.5-3.2 0 1.1.4 1.7.9 1.9-.2-1.6.2-3 1-4Z'),
+    ],
+  },
+  'l-flood': {
+    bg: '#1f5a80',
+    paths: [
+      F('M12 1.8L20.4 8.8H18V13.6H6V8.8H3.6Z'),
+      S('M1.6 17.2c1.7-1.6 3.5-1.6 5.2 0s3.5 1.6 5.2 0 3.5-1.6 5.2 0 3.5 1.6 5.2 0', 2),
+      TS('M1.6 21.4c1.7-1.6 3.5-1.6 5.2 0s3.5 1.6 5.2 0 3.5-1.6 5.2 0 3.5 1.6 5.2 0', 2),
+    ],
+  },
+  'l-gini': {
+    bg: '#5a4a6a',
+    paths: [
+      TS('M4.9 8L2 14.4M4.9 8l2.9 6.4M19.1 5.2l-2.9 6.4M19.1 5.2l2.9 6.4', 1.2),
+      S('M12 2.8v17.4M6.8 21h10.4', 2), S('M4.4 8L19.6 5.2', 2),
+      F('M1.2 14.2h7.4a3.7 3.7 0 0 1-7.4 0Z'), F('M15.4 11.4h7.4a3.7 3.7 0 0 1-7.4 0Z'),
+    ],
+  },
+  'l-p80p20': {
+    // a short bar and a tall one, with the gap between them marked
+    bg: '#5a4a6a',
+    paths: [
+      T(rrect(2.6, 14.8, 6.6, 6.8, 0.8)), F(rrect(14.8, 2.4, 6.6, 19.2, 0.8)),
+      S('M5.9 12V4M3.3 6.4L5.9 3.6 8.5 6.4', 1.8),
+    ],
+  },
+  'l-euro': {
+    bg: '#2f6b3a',
+    paths: [S('M19 5.6A8.2 8.2 0 1 0 19 18.4', 2.8), S('M2.8 10h11.4M2.8 14h10', 2)],
+  },
+  'l-bed': {
+    bg: '#8a4a1c',
+    paths: [
+      F('M1.6 5h2.6v9h18.2v6.4h-2.6v-2.8H4.2v2.8H1.6Z'), F(circle(7.8, 10, 2.4)),
+      T('M11.4 7.6h7.2a3.8 3.8 0 0 1 3.8 3.8v1.6h-11Z'),
+    ],
+  },
+  'l-plane': {
+    bg: '#2a5a7a',
+    paths: [F('M12 1.4c1 0 1.7 1.3 1.7 3.1v4.3l8.5 5v2.5l-8.5-2.5v4.5l2.6 1.9v1.9L12 21l-4.3 1.1v-1.9l2.6-1.9v-4.5l-8.5 2.5v-2.5l8.5-5V4.5c0-1.8.7-3.1 1.7-3.1Z')],
+  },
+  'l-cup': {
+    bg: '#6b4a2f',
+    paths: [
+      TS('M7.4 5.4c-1.1-1.4.9-2.2 0-3.8M12.2 5.4c-1.1-1.4.9-2.2 0-3.8', 1.6),
+      F('M3.2 8h13.4v6.4a4.6 4.6 0 0 1-4.6 4.6H7.8a4.6 4.6 0 0 1-4.6-4.6Z'),
+      S('M16.6 9.8h1.6a2.7 2.7 0 0 1 0 5.4h-2', 1.8), S('M2.4 21.6h15', 1.8),
+    ],
+  },
+  'l-church': {
+    bg: '#4a4a5a',
+    paths: [
+      T('M1.8 21.8v-6.6l5.4-2.8v9.4Z' + 'M22.2 21.8v-6.6l-5.4-2.8v9.4Z'),
+      S('M12 .8v5M10 2.7h4', 1.5),
+      F('M12 5.2l4.2 4.4v12.2H7.8V9.6Z' + circle(12, 11.8, 1.5) + 'M10.6 21.8v-3.6a1.4 1.4 0 0 1 2.8 0v3.6Z'),
+    ],
+  },
+  'l-horreo': {
+    // the raised granary: gabled roof, slatted chamber, slab and stilts
+    bg: '#6a5a3a',
+    paths: [
+      S('M12 .8v2.4', 1.5),
+      F('M12 2.2L22.8 7.8v1.6H1.2V7.8Z'),
+      F('M3 10.4h18v5.8H3Z' + [5.2, 8.2, 11.4, 14.6, 17.6].map((x) => `M${x} 11.6h1.2v3.4h-1.2Z`).join('')),
+      F('M1.8 17.2h20.4v1.6H1.8Z'),
+      T('M4.4 18.8h2.6v3.8H4.4Z' + 'M17 18.8h2.6v3.8H17Z'),
+    ],
+  },
+  'l-cruceiro': {
+    // the wayside cross on its column and steps
+    bg: '#4a5a5a',
+    paths: [
+      F('M10.8 1h2.4v2.8h3.4v2.2h-3.4V8h1.8v2h-1.6v6.6h-2.8V10H9V8h1.8V6H7.4V3.8h3.4Z'),
+      F('M7.6 16.6h8.8v2H7.6Z'), T('M5 18.6h14v2H5Z'), F('M2.4 20.6h19.2v2H2.4Z'),
+    ],
+  },
+  'l-castro': {
+    // two ring walls with their gates, and the round houses inside
+    bg: '#5a5a2f',
+    paths: [
+      TS('M9.4 2.6A9.7 9.7 0 1 0 14.6 2.6', 2.2), S('M9.8 17.6A6 6 0 1 1 14.2 17.6', 2),
+      F(circle(10.2, 11, 1.7)), F(circle(14.2, 12.8, 1.7)),
+    ],
+  },
+  'l-mill': {
+    bg: '#2f6a6a',
+    paths: [
+      TS('M12 3v15M4.5 10.5h15M6.7 5.2l10.6 10.6M17.3 5.2L6.7 15.8', 1.6),
+      S(circle(12, 10.5, 7.6), 2.4), F(circle(12, 10.5, 2.4)),
+      S('M1.6 21.4c1.7-1.4 3.5-1.4 5.2 0s3.5 1.4 5.2 0 3.5-1.4 5.2 0 3.5 1.4 5.2 0', 1.8),
+    ],
+  },
+  'l-basket': {
+    bg: '#3a6a3a',
+    paths: [
+      S('M6.8 9.6L10 2.8M17.2 9.6L14 2.8', 2),
+      F('M1.8 9h20.4v2.6h-1.2l-1.6 8.6a1.8 1.8 0 0 1-1.8 1.4H6.4a1.8 1.8 0 0 1-1.8-1.4L3 11.6H1.8Z'),
+      D('M8.4 13v5.6M12 13v5.6M15.6 13v5.6', 1.5),
+    ],
+  },
+  'm-seismic': { bg: '#6a3a2a', paths: [S('M1.4 12.6h4l2-5 3.2 12.2 3.2-16 2.8 11 1.4-2.2h4.6', 2)] },
+  'm-wine': {
+    bg: '#5a2f5a',
+    paths: [
+      S('M12 8V3.4', 1.8), T('M12 5.8c1.2-3.4 4-4.4 7.4-4-.6 3.4-3.2 5.2-7.4 4Z'),
+      F(circle(7.2, 10.4, 2.4)), F(circle(12, 10.4, 2.4)), F(circle(16.8, 10.4, 2.4)),
+      F(circle(9.6, 14.8, 2.4)), F(circle(14.4, 14.8, 2.4)), F(circle(12, 19.2, 2.4)),
+    ],
+  },
+  'm-shell': {
+    // the pilgrim's scallop
+    bg: '#8a6a14',
+    paths: [
+      F('M12 22l-3-2.6C4.4 16.6 1.8 13 1.8 9.6a3.3 3.3 0 0 1 3.4-3.4A4 4 0 0 1 8.8 3.4 4.6 4.6 0 0 1 12 2.2a4.6 4.6 0 0 1 3.2 1.2 4 4 0 0 1 3.6 2.8 3.3 3.3 0 0 1 3.4 3.4c0 3.4-2.6 7-7.2 9.8Z'),
+      D('M12 19V4.4M10.4 18.4L6.4 7.4M13.6 18.4l4-11M9 17.4L4 10.8M15 17.4l5-6.6', 1.1),
+    ],
+  },
 };
 
 // Aliases: id variants used by data files or other modules.
@@ -959,6 +1125,13 @@ export const ALIASES = {
   'i-arts': 'y-culture',
   'i-real-estate': 'l-home',
   'i-public-admin': 'i-public_admin',
+  // the four sectors of nation.json, for the panels (an i-<sector> id would also put a medallion on the city plates)
+  's-agricultura': 'y-food',
+  's-industria': 'i-manufacturing',
+  's-construccion': 'i-construction',
+  's-servicios': 'i-retail',
+  'g-risks': 'g-hazards',
+  'l-elevation': 'g-land',
   // map-art ids that reuse a glyph
   't-port': 'd-harbor',
   't-airport': 'd-aerodrome',

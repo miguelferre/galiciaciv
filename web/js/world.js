@@ -6,6 +6,7 @@ import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from 
 
 export const WATER = -1;
 export const FOREIGN = -2;
+const FOREIGN_TINT = [38, 54, 72];
 
 // pct group → the cover id whose colour represents it (for blending mixed cells).
 const PCT_COVER = { forest: 3, crop: 7, pasture: 6, grass: 5, shrub: 4, wetland: 8, developed: 9 };
@@ -151,7 +152,7 @@ function terrainRGB(w, i) {
   }
   let c = landRGB(w, i);
   c = shade(c, (hash01(i, 7) - 0.5) * 0.08 + w.shadeK[i]);
-  if (owner[i] === FOREIGN) c = mix(shade(desaturate(c, 0.6), -0.3), [70, 82, 96], 0.25); // fog of war
+  if (owner[i] === FOREIGN) c = mix(shade(desaturate(c, 0.8), -0.3), FOREIGN_TINT, 0.5); // fog of war: the neighbours recede
   return c;
 }
 
@@ -190,7 +191,7 @@ export function applyLens(w, lens, band = null) {
     for (let i = 0; i < n; i++) {
       const base = w.terrainColors[i];
       if (owner[i] < 0) {
-        rgb[i] = w.water[i] ? base : shade(desaturate(base, 0.7), -0.2);
+        rgb[i] = base; // sea and neighbours, as in the terrain view
         continue;
       }
       const v = lens.values[i];

@@ -20,10 +20,10 @@ const TOGGLES = [
   { id: "hubs", label: t("Puertos y aeropuertos"), icon: "d-harbor", def: true, title: t("Puertos de interés general y aeropuertos de Galicia (sin cifras de tráfico)"), layers: ["hubs"] },
   { id: "wonders", label: t("Maravillas"), icon: "w-landmark", def: true, title: t("Patrimonio Mundial, monumentos BIC, fiestas de interés turístico internacional y parque nacional"), layers: ["wonders", "protected", "plates"] },
   { id: "trade", label: t("Comercio y movilidad"), icon: "t-trade", def: false, title: t("Los mayores flujos diarios de viajes entre comarcas (MITMA)"), layers: ["trade"] },
-  { id: "camino", label: t("Camino de Santiago"), icon: "t-road", def: false, title: t("Trazado de los Caminos de Santiago en Galicia (IGN-CNIG, datos de la FEAACS), como ayuda a la marcha"), layers: ["camino"] },
-  { id: "seismic", label: t("Sismos"), icon: "🌋", def: false, title: t("Terremotos de magnitud 2 o más desde 2000 (catálogo del IGN)"), layers: ["seismic"] },
-  { id: "wineDo", label: t("Denominaciones de origen"), icon: "🍇", def: false, title: t("Zonas de las denominaciones de origen de vino, por concellos (pliegos de condiciones)"), layers: ["wine_do", "wine_do_names"] },
-  { id: "fp", label: t("Centros de FP"), icon: "FP", def: false, title: t("Centros con oferta de Formación Profesional 2026-27 (Xunta de Galicia) y proyectos industriales estratégicos (PIE)"), layers: ["fp"] },
+  { id: "camino", label: t("Camino de Santiago"), icon: "m-shell", def: false, title: t("Trazado de los Caminos de Santiago en Galicia (IGN-CNIG, datos de la FEAACS), como ayuda a la marcha"), layers: ["camino"] },
+  { id: "seismic", label: t("Sismos"), icon: "m-seismic", def: false, title: t("Terremotos de magnitud 2 o más desde 2000 (catálogo del IGN)"), layers: ["seismic"] },
+  { id: "wineDo", label: t("Denominaciones de origen"), icon: "m-wine", def: false, title: t("Zonas de las denominaciones de origen de vino, por concellos (pliegos de condiciones)"), layers: ["wine_do", "wine_do_names"] },
+  { id: "fp", label: t("Centros de FP"), icon: "l-degrees", def: false, title: t("Centros con oferta de Formación Profesional 2026-27 (Xunta de Galicia) y proyectos industriales estratégicos (PIE)"), layers: ["fp"] },
 ];
 
 export function install(app) {

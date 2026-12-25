@@ -119,7 +119,7 @@ function citizens(m) {
     <div class="cv-stats">
       ${row("pop", "👥", t("Personas afiliadas que viven aquí"), c.employed, null, int, null, c.population, empSub, refEmpShare != null ? refEmpShare * c.population : null)}
       ${row("unemployment", "😐", t("Parados por habitante"), c.unemployment, n.unemployment, (x) => pct(x), "low")}
-      ${row("l-income", "💶", t("Renta neta media por persona (2024)"), c.median_income, n.median_income, euros, "high")}
+      ${row("l-euro", "💶", t("Renta neta media por persona (2024)"), c.median_income, n.median_income, euros, "high")}
     </div>
     <p class="cv-note">${t("Parados por habitante: paro registrado entre la población. No es la tasa de paro.")}</p>
     <div class="cv-legend-tiles">${tileLegend(m)}<p>${tilesNote}</p></div>

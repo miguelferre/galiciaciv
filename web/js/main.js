@@ -147,24 +147,12 @@ async function main() {
     const hitsOut = {};
     drawStatic(cctx, vp, w, {
       lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
-      layers: staticLayers, app, avoid: plateBoxes(),
+      layers: staticLayers, app,
     });
     cache.hits = { resources: hitsOut.resources || [] };
     cache.vp = vp;
     cache.key = cacheKey();
     record(perf.static, performance.now() - t0);
-  }
-
-  // Where the city plates land at this camera, in km, so the comarca names keep clear of them. drawBanners() decides
-  // which cities show; a 1 px canvas takes its (cached) sprites.
-  let plateCtx = null;
-  function plateBoxes(at = cam) {
-    plateCtx ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
-    plateCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return drawBanners(plateCtx, at, w, { ...state, hoverCell: -1 }, nation.yields, nation).map((h) => {
-      const [x0, y0] = at.toWorld(h.x, h.y), [x1, y1] = at.toWorld(h.x + h.w, h.y + h.h);
-      return { x0, y0, x1, y1, state: w.raw.owner[h.city.cell], name: h.city.name };
-    });
   }
 
   // --- sprite warm-up ----------------------------------------------------------------------------------------
@@ -779,13 +767,13 @@ async function main() {
     const s = snap.scale;
     if (typeof snapshot?.renderToCanvas === "function") {
       snapshot.renderToCanvas(target, snap, w, shot, nation, {
-        banners: false, dpr: k, scale: s, x: snap.x, y: snap.y, app, avoid: plateBoxes(snap), overlays: overlays.filter((o) => o.snapshot && (o.z ?? 0) < 100),
+        banners: false, dpr: k, scale: s, x: snap.x, y: snap.y, app, overlays: overlays.filter((o) => o.snapshot && (o.z ?? 0) < 100),
         staticLayers: staticLayers.filter((l) => l.snapshot !== false),
       });
     } else {
       const v = snap.view();
       drawStatic(c, { x0: v.x0, y0: v.y0, x1: v.x1, y1: v.y1, s, dpr: k, cssW, cssH }, w, {
-        lens: state.lens, showResources: state.showResources, layers: staticLayers.filter((l) => l.snapshot !== false), app, snapshot: true, avoid: plateBoxes(snap),
+        lens: state.lens, showResources: state.showResources, layers: staticLayers.filter((l) => l.snapshot !== false), app, snapshot: true,
       });
       c.setTransform(k * s, 0, 0, k * s, k * (cssW / 2 - snap.x * s), k * (cssH / 2 - snap.y * s));
       drawOverlay(c, snap, w, shot, 0);

@@ -83,7 +83,6 @@ function layerOpts(ctx, vp, w, opts, extra) {
  *   selectedCity    the selected city (passed to the city art as `selected`)
  *   edgeFog = true  fog of war towards the world's edges and beyond them
  *   labels = true   the big state names
- *   avoid           optional [{x0, y0, x1, y1, state, name}] in km: city plates the state names keep clear of
  *   hits            optional object; gets hits.resources = [{item, x, y, r}] (x, y in km, r in css px)
  *   timings         optional {section: ms} for profiling (registered layers time as "layer:<id>")
  *   layers          registered static layers ({id, z, draw(ctx, vp, w, o), visible?, minRpx?, maxRpx?}, see
@@ -220,7 +219,7 @@ export function drawStatic(ctx, vp, w, opts) {
   lap("resources");
   upTo(Z.LABELS);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (opts.labels !== false) drawStateLabels(ctx, vp, w, Rpx, opts.avoid);
+  if (opts.labels !== false) drawStateLabels(ctx, vp, w, Rpx);
   lap("labels");
   upTo(Infinity);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -599,7 +598,7 @@ function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
 
 export function stateLabelAlpha(lbl, s) {
   const px = lbl.size * s;
-  return smoothstep(8, 10.5, px) * (1 - smoothstep(13, 22, geoPx(s)));
+  return smoothstep(8, 13, px) * (1 - smoothstep(13, 22, geoPx(s)));
 }
 
 // Cells per state (for sizing postal-code labels of small states). Cached on w.
@@ -612,7 +611,7 @@ function stateCells(w) {
   return w._stateCells;
 }
 
-function drawStateLabels(ctx, vp, w, Rpx, avoid = null) {
+function drawStateLabels(ctx, vp, w, Rpx) {
   const { s } = vp;
   const spaced = "letterSpacing" in ctx;
   const cells = stateCells(w);
@@ -622,12 +621,7 @@ function drawStateLabels(ctx, vp, w, Rpx, avoid = null) {
   // Biggest labels first; a label that would collide with one already placed is dropped.
   const order = [...w.stateLabels].sort((a, b) => b.size - a.size);
   const placed = [];
-  const plates = (avoid || []).map((p) => [(p.x0 - vp.x0) * s, (p.y0 - vp.y0) * s, (p.x1 - vp.x0) * s, (p.y1 - vp.y0) * s]);
-  const hitsPlate = (b) => plates.some((p) => b[0] < p[2] + 2 && p[0] - 2 < b[2] && b[1] < p[3] + 3 && p[1] - 1 < b[3]);
-  // A comarca whose main town already shows its plate with the same name does not need it twice.
-  const said = new Set((avoid || []).filter((p) => w.raw.states[p.state]?.name === p.name).map((p) => p.state));
   for (const lbl of order) {
-    if (said.has(lbl.state)) continue;
     let a = stateLabelAlpha(lbl, s);
     if (a < 0.02) continue;
     let px = Math.min(lbl.size * s, 110);
@@ -639,17 +633,12 @@ function drawStateLabels(ctx, vp, w, Rpx, avoid = null) {
       if (px < 9) continue;
       a = Math.min(a, smoothstep(9, 11, px));
     }
-    const sx = (lbl.x - vp.x0) * s;
-    let sy = (lbl.y - vp.y0) * s;
+    const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
     // Axis-aligned box of the rotated text (approximate width from the em estimate).
     const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
     const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
     const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
-    // Under a city plate: a small step up or down clears it, or the name waits for more zoom.
-    const step = [0, 0.6, -0.6, 1.1, -1.1].find((k) => !hitsPlate([sx - bw, sy + k * px - bh, sx + bw, sy + k * px + bh]));
-    if (step == null) continue;
-    sy += step * px;
     const box = [sx - bw, sy - bh, sx + bw, sy + bh];
     if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
     placed.push(box);
@@ -657,9 +646,9 @@ function drawStateLabels(ctx, vp, w, Rpx, avoid = null) {
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
     ctx.font = `${abbr ? "bold " : ""}${px.toFixed(1)}px ${LABEL_FONT}`;
-    ctx.lineWidth = Math.max(2.5, px * 0.14);
-    ctx.strokeStyle = `rgba(18,16,12,${0.62 * a})`;
-    ctx.fillStyle = `rgba(255,247,226,${0.94 * a})`;
+    ctx.lineWidth = Math.max(abbr ? 2.5 : 1.5, px * 0.07);
+    ctx.strokeStyle = `rgba(25,18,10,${(abbr ? 0.6 : 0.45) * a})`;
+    ctx.fillStyle = `rgba(255,246,222,${(abbr ? 0.8 : 0.72) * a})`;
     const gap = px * (abbr ? 0.12 : LABEL_SPACING);
     if (spaced) {
       ctx.letterSpacing = `${gap.toFixed(1)}px`;

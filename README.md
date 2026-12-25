@@ -1,6 +1,8 @@
 # Galicia en hexágonos
 
-Visualizador que dibuja Galicia como un mapa de estrategia por turnos, con terreno hexagonal (hexágonos de 1 km de radio, unos 11 400 en tierra gallega) construido a partir de datos públicos reales. Las 53 comarcas hacen el papel de estados, los 313 concellos el de condados y Santiago de Compostela el de capital. El relieve sale del Modelo Digital del Terreno del IGN y la cobertura del suelo de ESA WorldCover. Los cinco rendimientos salen de la afiliación a la Seguridad Social (también por ramas) y del PIB por concello del IGE, y hay 23 lentes de población, renta, trabajo, clima y riesgos (incendios e inundación). Es un sitio estático (módulos ES y Canvas 2D) con un pipeline de Python que usa solo la biblioteca estándar.
+**Demo:** <https://miguelferre.github.io/galiciaciv/>
+
+Visualizador que dibuja Galicia como un mapa de estrategia por turnos, con terreno hexagonal (hexágonos de 1 km de radio, unos 11 400 en tierra gallega) construido a partir de datos públicos reales. Las 53 comarcas hacen el papel de estados, los 313 concellos el de condados y Santiago de Compostela el de capital. El relieve sale del Modelo Digital del Terreno del IGN y la cobertura del suelo de ESA WorldCover. Los cinco rendimientos salen de la afiliación a la Seguridad Social (también por ramas) y del PIB por concello del IGE, y hay 34 lentes de población, renta, trabajo, clima y riesgos (incendios e inundación). Es un sitio estático (módulos ES y Canvas 2D) con un pipeline de Python que usa solo la biblioteca estándar.
 
 Es una adaptación de [usaciv](https://karpathy.ai/usaciv/) de Andrej Karpathy, cuyo código se distribuye con licencia MIT en un zip enlazado desde su página. Se conserva el fichero `LICENSE` original. El código de EE. UU. que no se usa no se incluye en este repositorio.
 
@@ -40,7 +42,7 @@ El registro completo, con la atribución exacta de cada fuente y los avisos ante
 
 ## Lentes y rendimientos
 
-32 lentes en ocho grupos: Población (densidad, edad media, nacidos fuera de Galicia, estudios superiores),
+34 lentes en ocho grupos: Población (densidad, edad media, nacidos fuera de Galicia, estudios superiores),
 Prosperidad (PIB por habitante, renta por persona, Gini, P80/P20), Trabajo (paro, afiliación agraria e
 industrial), Turismo (plazas de alojamiento turístico por 1 000 habitantes, turistas extranjeros por habitante, turistas de otras provincias por habitante y la suma de ambos; no cuentan a quien viaja dentro de su provincia), Clima (temperatura, lluvia, viento, sol, humedad), Riesgos (superficie quemada 2016-2025, año
 del mayor incendio, zona inundable T=100) y Terreno (bosque, cultivo y prado, suelo urbanizado, altitud) y Paisaje (bares y cafeterías por 1 000 habitantes; iglesias y capillas, hórreos, cruceiros, castros y
